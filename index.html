@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savas Zitronen</title>
+<!--
+  Spiel im Keks-Haus bei Savas und Nala (Start: im Zimmer auf den Zitronenbaum tippen oder über einen Puzzle-Rahmen).
+  Mit der Erdnuss-Schleuder unten links zielen: auf die Stelle zeigen, beim Loslassen fliegt die Erdnuss genau dorthin.
+  Getroffenes Obst (Zitronen, Orangen, Äpfel) fällt vom Baum. Landet es im Korb, der unten hin- und herfährt, zählt es.
+  Zehn Früchte im Korb: Korb voll, Konfetti, die nächste Runde beginnt (der Korb fährt etwas schneller).
+  Blätterbüschel kann man abknallen, dann wirbeln Blätter durch die Luft.
+  Im Baum hängen ab und zu Bonbons und selten ein Lolli (Währung der Kekswelt, localStorage 'kekswelt-bonbons' und
+  'kekswelt-lollis', nach festem Zeitplan wie im Zwillen-Spiel). Einmal je Runde wächst eine goldene Orange (zählt dreifach).
+  Drei Tempo-Stufen unten links (wie schnell der Korb fährt), jedes Spiel beginnt auf Stufe 1.
+  Keine Schrift im Spiel (nur Zahlen an den Zählern), keine Figur im Spielfeld, man kann nicht verlieren.
+-->
+<style>
+  :root { --lila: #7049b8; --mint: #2bb3b1; --text: #2b2340; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); min-height: 100vh;
+         background: linear-gradient(180deg, #f5eefc 0%, #e3f6f4 100%); }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+  header img { width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--mint); object-fit: cover; object-position: 50% 8%; background: #fff; }
+  h1 { margin: 0; font-size: 1.4rem; color: var(--lila); }
+  .rechts { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .sprache { display: flex; gap: 4px; }
+  .sprache button { border: 1px solid #ddd0ea; background: #fff; border-radius: 999px; padding: 5px 10px; font: inherit; font-weight: 700; cursor: pointer; }
+  .sprache button[aria-pressed="true"] { background: var(--lila); color: #fff; border-color: var(--lila); }
+  .knopf { font-weight: 700; font-size: .9rem; text-decoration: none; border-radius: 999px; padding: 7px 14px; background: var(--mint); color: #fff; }
+  .aussen { padding: 0 14px 18px; }
+  .buehne { position: relative; width: min(100%, calc((100vh - 120px) * 16 / 9)); width: min(100%, calc((100svh - 120px) * 16 / 9)); min-width: 300px; max-width: 1250px;
+            margin: 0 auto; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 4px #fff, 0 8px 26px rgba(112, 73, 184, .25);
+            touch-action: none; user-select: none; }
+  @media (max-height: 500px) {
+    header { padding: 4px 8px; gap: 6px; } header img { width: 30px; height: 30px; } h1 { font-size: 1rem; }
+    .aussen { padding: 0 6px 6px; }
+    .buehne { width: min(100%, calc((100vh - 52px) * 16 / 9)); width: min(100%, calc((100svh - 52px) * 16 / 9)); }
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  /* drei Stufen: wie schnell der Korb fährt (1, 2 oder 3 Zitronen auf dem Knopf) */
+  /* Spielwahl oben rechts: 1 Obst, 2 Nüsse, 3 Kastanien */
+  .spielwahl { position: absolute; right: 1.2%; top: 2%; display: flex; gap: .6vw; z-index: 2; }
+  .spielwahl button { width: clamp(30px, 4.6vw, 62px); aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; background: rgba(255, 255, 255, .75);
+                      cursor: pointer; padding: 0; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
+  .spielwahl button[aria-pressed="true"] { background: #2bb3b1; transform: scale(1.1); }
+  .spielwahl svg { width: 78%; height: 78%; pointer-events: none; }
+  .stufen { position: absolute; left: 1.2%; bottom: 2%; display: flex; gap: .6vw; z-index: 2; }
+  .stufen button { width: clamp(30px, 4.6vw, 62px); aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; background: rgba(255, 255, 255, .75);
+                   cursor: pointer; padding: 0; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
+  .stufen button[aria-pressed="true"] { background: #ff6fb8; transform: scale(1.1); }
+  .stufen svg { width: 80%; height: 80%; pointer-events: none; }
+  /* Abschlusskarte nach 2 vollen Körben: Savas, gesammelte Früchte, Knopf zum Neustarten (keine Schrift) */
+  .ende { position: absolute; inset: 0; z-index: 4; background: rgba(43, 35, 64, .45); display: none; place-items: center; }
+  .ende.zeigen { display: grid; }
+  .ende-karte { background: #fff8fc; border: 5px solid #ff9fd0; border-radius: 28px; padding: 2.2% 4%; display: grid; justify-items: center; gap: 1.2vw;
+                box-shadow: 0 12px 30px rgba(0, 0, 0, .3); animation: aufpoppen .5s cubic-bezier(.3, 1.6, .5, 1); }
+  .ende-zeile { display: flex; align-items: center; gap: 1.2vw; font: 800 clamp(26px, 4vw, 54px)/1 "Segoe UI", system-ui, sans-serif; color: #7049b8; }
+  .ende-zeile svg { width: clamp(34px, 4.5vw, 60px); height: clamp(34px, 4.5vw, 60px); }
+  .ende-karte img { height: clamp(90px, 14vw, 190px); }
+  .nochmal { width: clamp(64px, 8vw, 104px); aspect-ratio: 1; border-radius: 50%; border: 4px solid #fff; cursor: pointer; padding: 0; display: grid; place-items: center;
+             background: radial-gradient(circle at 35% 30%, #ff9fd0, #e0438f); box-shadow: 0 6px 16px rgba(160, 30, 90, .4); animation: puls 1.2s ease-in-out infinite; }
+  .nochmal svg { width: 46%; height: 46%; pointer-events: none; }
+  @keyframes aufpoppen { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes puls { 50% { transform: scale(1.08); } }
+</style>
+</head>
+<body>
+
+<header>
+  <img src="bilder/savas-sitzt.webp" alt="">
+  <h1 id="titel">Savas Zitronen</h1>
+  <div class="rechts">
+    <div class="sprache" role="group" id="sprachgruppe">
+      <button data-sprache="de">DE</button><button data-sprache="en">EN</button><button data-sprache="el">ΕΛ</button>
+    </div>
+    <a class="knopf" id="zurueck" href="#" hidden style="display:none">Zurück ins Zimmer</a>
+  </div>
+</header>
+
+<div class="aussen">
+  <div class="buehne" id="buehne">
+    <canvas id="leinwand" role="img"></canvas>
+    <div class="spielwahl" role="group" id="spielwahl">
+      <button data-welt="0"><svg viewBox="0 0 40 40"><circle cx="20" cy="22" r="14" fill="#ff9f1c"/><ellipse cx="15" cy="17" rx="4" ry="2.6" fill="#fff" opacity=".6"/><ellipse cx="26" cy="7" rx="7" ry="3.5" fill="#5cb85c" transform="rotate(-25 26 7)"/></svg></button><button data-welt="1"><svg viewBox="0 0 40 40"><circle cx="20" cy="21" r="14" fill="#c9a06a"/><path d="M20 7v28M12 14q5 3 0 7q5 3 0 7M28 14q-5 3 0 7q-5 3 0 7" stroke="#8a6030" stroke-width="2" fill="none"/></svg></button><button data-welt="2"><svg viewBox="0 0 40 40"><path d="M20 6q14 2 14 18q0 10-14 10q-14 0-14-10q0-16 14-18z" fill="#8b4513"/><path d="M8 27q12 6 24 0q0 7-12 7q-12 0-12-7z" fill="#e8d2a6"/><circle cx="15" cy="19" r="4" fill="#fff"/><circle cx="25" cy="19" r="4" fill="#fff"/><circle cx="16" cy="20" r="2" fill="#222"/><circle cx="24" cy="20" r="2" fill="#222"/></svg></button>
+    </div>
+    <div class="stufen" role="group" id="stufen">
+      <button data-stufe="1"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="6" ry="4.6" fill="#ffd23f"/><path d="M12 8 q2 -3 5 -3 q-1 3 -5 3" fill="#5cb85c"/></svg></button><button data-stufe="2"><svg viewBox="0 0 24 24"><ellipse cx="7.5" cy="13" rx="5" ry="4" fill="#ffd23f"/><ellipse cx="16.5" cy="13" rx="5" ry="4" fill="#ff9f1c"/><path d="M12 8 q2 -3 5 -3 q-1 3 -5 3" fill="#5cb85c"/></svg></button><button data-stufe="3"><svg viewBox="0 0 24 24"><ellipse cx="5" cy="14" rx="4.2" ry="3.6" fill="#ffd23f"/><ellipse cx="12" cy="10" rx="4.2" ry="3.6" fill="#ff9f1c"/><ellipse cx="19" cy="14" rx="4.2" ry="3.6" fill="#e63950"/></svg></button>
+    </div>
+    <div class="ende" id="ende">
+      <div class="ende-karte" role="dialog">
+        <img src="bilder/savas-sitzt.webp" alt="">
+        <div class="ende-zeile" id="endeObst"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="15" fill="#ff9f1c"/><ellipse cx="14" cy="16" rx="5" ry="3" fill="#fff" opacity=".6" transform="rotate(-30 14 16)"/><ellipse cx="26" cy="6" rx="7" ry="3.5" fill="#5cb85c" transform="rotate(-25 26 6)"/></svg><span>0</span></div>
+        <div class="ende-zeile" id="endeBonbons"><svg viewBox="-30 -20 60 40" aria-hidden="true"><path d="M-14 0 L-26 -10 L-26 10 Z M14 0 L26 -10 L26 10 Z" fill="#ff6fb8"/><circle r="15" fill="#ff6fb8"/></svg><span>+3</span></div>
+        <button class="nochmal" id="nochmal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M12 5l7 7-7 7" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- Sprache (nur Überschrift, Knöpfe und unsichtbare Beschriftungen) ----------
+const TEXTE = {
+  de: { nochmal: 'Zum nächsten Spiel', ergebnis: 'Geschafft! Zwei Körbe voll.', wahl: 'Spiel', welten: ['Spiel 1: Obst', 'Spiel 2: Nüsse', 'Spiel 3: Kastanien'], titel: 'Savas Zitronen', zurueck: 'Zurück ins Zimmer', sprache: 'Sprache', stufen: 'Tempo', stufe: 'Stufe',
+        spiel: 'Spielfeld: Zeige auf eine Frucht im Baum und lass los, dann fliegt die Erdnuss genau dorthin. Die Frucht fällt herunter und soll im Korb landen.' },
+  en: { nochmal: 'To the next game', ergebnis: 'Well done! Two baskets full.', wahl: 'Game', welten: ['Game 1: fruit', 'Game 2: nuts', 'Game 3: chestnuts'], titel: 'Savas Lemons', zurueck: 'Back to the room', sprache: 'Language', stufen: 'Speed', stufe: 'Level',
+        spiel: 'Game: point at a fruit in the tree and let go, the peanut flies right there. The fruit falls down and should land in the basket.' },
+  el: { nochmal: 'Στο επόμενο παιχνίδι', ergebnis: 'Τα κατάφερες! Δύο γεμάτα καλάθια.', wahl: 'Παιχνίδι', welten: ['Παιχνίδι 1: φρούτα', 'Παιχνίδι 2: ξηροί καρποί', 'Παιχνίδι 3: κάστανα'], titel: 'Τα λεμόνια του Σάββα', zurueck: 'Πίσω στο δωμάτιο', sprache: 'Γλώσσα', stufen: 'Ταχύτητα', stufe: 'Επίπεδο',
+        spiel: 'Παιχνίδι: δείξε ένα φρούτο στο δέντρο και άφησε, το φιστίκι πετάει ακριβώς εκεί. Το φρούτο πέφτει και πρέπει να μπει στο καλάθι.' },
+};
+let sprache = localStorage.getItem('kekswelt-sprache') || 'de';
+function texteSetzen() {
+  const t = TEXTE[sprache];
+  document.documentElement.lang = sprache;
+  document.title = t.titel;
+  document.getElementById('titel').textContent = t.titel;
+  document.getElementById('zurueck').textContent = t.zurueck;
+  document.getElementById('sprachgruppe').setAttribute('aria-label', t.sprache);
+  document.getElementById('leinwand').setAttribute('aria-label', t.spiel);
+  document.getElementById('stufen').setAttribute('aria-label', t.stufen);
+  document.getElementById('spielwahl').setAttribute('aria-label', t.wahl);
+  document.querySelectorAll('[data-welt]').forEach((b) => b.setAttribute('aria-label', t.welten[+b.dataset.welt]));
+  document.getElementById('nochmal').setAttribute('aria-label', t.nochmal);
+  document.querySelector('.ende-karte').setAttribute('aria-label', t.ergebnis);
+  document.querySelectorAll('[data-stufe]').forEach((b) => b.setAttribute('aria-label', t.stufe + ' ' + b.dataset.stufe));
+  document.querySelectorAll('[data-sprache]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sprache === sprache));
+}
+document.getElementById('sprachgruppe').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sprache]'); if (!b) return;
+  sprache = b.dataset.sprache; localStorage.setItem('kekswelt-sprache', sprache); texteSetzen();
+});
+texteSetzen();
+
+// ---------- Töne (selbst erzeugt, keine Dateien) ----------
+let ton = null;
+function tonAn() { if (!ton) { try { ton = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ton = null; } } if (ton && ton.state === 'suspended') ton.resume(); }
+function klang(freq, dauer, art = 'sine', laut = .18, ende = null, start = 0) {
+  if (!ton) return;
+  const t = ton.currentTime + start, o = ton.createOscillator(), v = ton.createGain();
+  o.type = art; o.frequency.setValueAtTime(freq, t);
+  if (ende) o.frequency.exponentialRampToValueAtTime(ende, t + dauer);
+  v.gain.setValueAtTime(laut, t); v.gain.exponentialRampToValueAtTime(.001, t + dauer);
+  o.connect(v).connect(ton.destination); o.start(t); o.stop(t + dauer + .02);
+}
+function rascheln() {
+  if (!ton) return;
+  const n = ton.sampleRate * .18, puffer = ton.createBuffer(1, n, ton.sampleRate), d = puffer.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+  const q = ton.createBufferSource(), f = ton.createBiquadFilter(), v = ton.createGain();
+  q.buffer = puffer; f.type = 'highpass'; f.frequency.value = 2500; v.gain.value = .35;
+  q.connect(f).connect(v).connect(ton.destination); q.start();
+}
+const flitsch = () => klang(300, .14, 'triangle', .12, 110);
+const tock = () => { klang(420, .07, 'square', .07, 200); rascheln(); };
+const plumps = () => klang(160, .2, 'sine', .2, 70);
+const imKorb = () => { klang(660, .12, 'triangle', .14); klang(990, .18, 'triangle', .1, null, .08); };
+const bling = () => { klang(1568, .12, 'sine', .08); klang(2093, .15, 'sine', .06, null, .05); };
+const boing = () => { klang(170, .3, 'sine', .22, 560); klang(520, .12, 'triangle', .08, 260, .12); rascheln(); };
+const fanfare = () => [523, 659, 784, 1047, 1319].forEach((f, i) => klang(f, .35, 'triangle', .13, null, i * .1));
+
+// ---------- Spielfeld ----------
+const W = 1600, H = 900, BODEN = 840;
+const buehne = document.getElementById('buehne');
+const leinwand = document.getElementById('leinwand');
+const g = leinwand.getContext('2d');
+let massstab = 1;
+function groesse() {
+  const r = buehne.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  leinwand.width = Math.round(r.width * dpr); leinwand.height = Math.round(r.height * dpr);
+  massstab = leinwand.width / W;
+}
+addEventListener('resize', groesse); groesse();
+const zufall = (a, b) => a + Math.random() * (b - a);
+
+// Erdnuss-Schleuder unten links
+const RUHE = { x: 600, y: 660 }, TEMPO = 1550, SCHWERE = 260;
+let ziehen = false, zielPunkt = null, spannung = 0;
+// Flugbahn berechnen: endet am ersten Ding im Baum, das im Weg ist (nur das kann man treffen)
+const trefferRadius = (f) => f.art === 'blaetter' ? 40 : f.art === 'gold' ? 44 : 38;
+function bahn() {
+  const r = richtung(), punkte = [];
+  let x = RUHE.x, y = RUHE.y, vx = r.x * TEMPO, vy = r.y * TEMPO;
+  for (let i = 0; i < 200; i++) {
+    vy += SCHWERE * .012; x += vx * .012; y += vy * .012;
+    if (i % 3 === 2) punkte.push({ x, y });
+    const ziel = baum.find((f) => f.gr > .6 && Math.hypot(x - f.x, y - f.y) < trefferRadius(f));
+    if (ziel) return { punkte, ziel };
+    if (y > H || x < 0 || x > W || y < -40) break;
+  }
+  return { punkte: punkte.slice(0, 22), ziel: null };
+}
+function richtung() {
+  const dx = zielPunkt.x - RUHE.x, dy = Math.min(zielPunkt.y, RUHE.y - 40) - RUHE.y;   // immer nach oben
+  const d = Math.hypot(dx, dy) || 1; return { x: dx / d, y: dy / d };
+}
+const nuesse = [];
+
+// drei Bäume in einer Reihe; jeder Baum trägt seine eigene Sorte (welt: 0 Obst, 1 Nüsse, 2 Kastanien)
+let welt = 0;
+const BAEUME = [{ x: 265, y: 330 }, { x: 800, y: 320 }, { x: 1335, y: 330 }], KRONE_RX = 300, KRONE_RY = 235;   // große Kronen, die den ganzen oberen Teil füllen
+const VOLL = 60;   // so viel wie Platz ist: der Baum hängt richtig voll
+const ARTEN = [['zitrone', 'orange', 'apfel'], ['erdnuss', 'mandel', 'walnuss'], ['kastanie', 'kastanie', 'kastanie']];
+function platzInKrone(t) {
+  for (let n = 0; n < 40; n++) {
+    const b = t === undefined ? Math.floor(Math.random() * 3) : t, bm = BAEUME[b];
+    const w = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * .9;
+    const x = bm.x + Math.cos(w) * KRONE_RX * r, y = bm.y + Math.sin(w) * KRONE_RY * r + 20;
+    if (y < 118 || x < 40 || x > W - 40) continue;   // nicht unter die Zähler oben
+    if (!baum.some((f) => Math.hypot(f.x - x, f.y - y) < 66)) return { x, y, t: b };
+  }
+  return null;
+}
+const OBST = {
+  zitrone: { farbe: ['#fff6a8', '#ffd23f', '#d9a400'], rx: 30, ry: 24 },
+  orange: { farbe: ['#ffd8a0', '#ff9f1c', '#d96c00'], rx: 29, ry: 29 },
+  apfel: { farbe: ['#ffb0b0', '#e63950', '#9c1830'], rx: 30, ry: 28 },
+  gold: { farbe: ['#fffbd0', '#ffd700', '#b8860b'], rx: 36, ry: 36 },
+  erdnuss: {}, mandel: {}, walnuss: {}, kastanie: {},
+};
+const baum = [];      // was im Baum hängt: Obst, Blätterbüschel, Bonbon, Lolli
+const fallend = [];   // Obst, das herunterfällt
+const fallobst = [];  // Obst, das neben dem Korb gelandet ist und wegrollt
+function wachsen(art, t) {
+  const p = platzInKrone(t); if (!p) return;
+  baum.push({ art: art || ARTEN[welt][p.t], x: p.x, y: p.y, gr: 0, phase: Math.random() * 6, dreh: zufall(-.4, .4) });
+}
+const schalen = [];   // Kastanienschalen, die beim Aufprall aufplatzen
+const huepfer = [];   // Kastanien, die aus der Schale hüpfen und oben eingesammelt werden
+
+// Korb fährt unten hin und her
+let stufe = 1;   // jedes Spiel beginnt auf Stufe 1 (wird nicht gespeichert)
+const STUFE_KORB = [0, 140, 240, 360], KORB_MIN = 120, KORB_MAX = 1480;
+const korb = { x: 1000, richtung: 1, huepf: 0, b: 210, ziel: null };   // ziel: dorthin eilt der Korb, um eine Frucht aufzufangen
+function stufeSetzen(n) {
+  stufe = n;
+  document.querySelectorAll('[data-stufe]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.stufe === n));
+}
+document.getElementById('stufen').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-stufe]'); if (b) { tonAn(); stufeSetzen(+b.dataset.stufe); bling(); }
+});
+document.getElementById('stufen').addEventListener('pointerdown', (e) => e.stopPropagation());
+
+let runde = 1, imKorbZahl = 0, goldInRunde = false, goldFaellig = zufall(20, 30), feiern = 0;
+const ZIEL = 10;   // so viele Früchte passen in den Korb
+const KOERBE = 2;  // nach so vielen vollen Körben ist das Spiel geschafft
+let gesammelt = 0, vorbei = false;
+
+// Konfetti und Blätter
+const konfetti = [];
+const KONFETTI_FARBEN = ['#ff6fb8', '#ffd23f', '#2bb3b1', '#9a6bf0', '#ff8a5c', '#7ad97a', '#ffffff', '#2f8ee0'];
+function konfettiRegen(x, y, anzahl, kraft = 1, blaetter = false) {
+  for (let i = 0; i < anzahl && konfetti.length < 900; i++) {
+    const w = Math.random() * Math.PI * 2, v = (60 + Math.random() * 260) * kraft;
+    konfetti.push({ x, y, vx: Math.cos(w) * v, vy: Math.sin(w) * v - 120 * kraft, rot: Math.random() * 6, vr: (Math.random() - .5) * 12, blatt: blaetter,
+                    farbe: blaetter ? (welt === 2 ? ['#ffb347', '#e8892b', '#ffd27a', '#9fd65a'] : ['#5cb85c', '#7ad97a', '#3f9142', '#a5d86b'])[i % 4] : KONFETTI_FARBEN[i % KONFETTI_FARBEN.length],
+                    b: blaetter ? 18 : 7 + Math.random() * 7, h: blaetter ? 10 : 4 + Math.random() * 4, leben: 3 + Math.random() * 2 });
+  }
+}
+
+// Bonbons und Lollis: die Währung der Kekswelt (gespeichert für alle Spiele, man kann beliebig lange sammeln)
+let bonbons = +(localStorage.getItem('kekswelt-bonbons') || 0);
+let lollis = +(localStorage.getItem('kekswelt-lollis') || 0);
+const ZAEHLER = { bonbon: { x: 70, y: 52 }, lolli: { x: 300, y: 52 }, korb: { x: 1450, y: 52 } };
+const suesses = [];
+let zaehlerHuepf = { bonbon: 0, lolli: 0 };
+const BONBON_FARBEN = ['#ff6fb8', '#ffd23f', '#2bb3b1', '#9a6bf0', '#ff8a5c', '#7ad97a'];
+function suessesRaus(x, y, art) {
+  suesses.push({ x, y, vx: (Math.random() - .5) * 240, vy: -220 - Math.random() * 160, art, t: 0, farbe: BONBON_FARBEN[Math.floor(Math.random() * BONBON_FARBEN.length)], dreh: Math.random() * 6 });
+}
+// Zeitplan für Süßes im Baum: Bonbon alle 12 bis 18 Sekunden, Lolli alle 2 bis 3 Minuten
+const faellig = { bonbon: zufall(8, 12), lolli: zufall(100, 140) };
+const ABSTAND = { bonbon: [12, 18], lolli: [120, 180] };
+const neuPlanen = (art) => { faellig[art] = zeit + zufall(...ABSTAND[art]); };
+
+// ---------- Zielen und Werfen ----------
+function stelle(e) {
+  const r = leinwand.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+}
+leinwand.addEventListener('pointerdown', (e) => {
+  if (vorbei) return;
+  tonAn(); ziehen = true;
+  try { leinwand.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
+  zielPunkt = stelle(e);
+});
+leinwand.addEventListener('pointermove', (e) => { if (ziehen) zielPunkt = stelle(e); });
+function loslassen() {
+  if (!ziehen) return;
+  ziehen = false;
+  if (zielPunkt) {
+    const r = richtung();
+    nuesse.push({ x: RUHE.x, y: RUHE.y, vx: r.x * TEMPO, vy: r.y * TEMPO, dreh: 0 });
+    flitsch(); spannung = 1;
+  }
+  zielPunkt = null;
+}
+leinwand.addEventListener('pointerup', loslassen);
+leinwand.addEventListener('pointercancel', loslassen);
+
+// ---------- Treffer ----------
+function getroffen(f) {
+  if (f.art === 'blaetter') { rascheln(); konfettiRegen(f.x, f.y, 26, 1.1, true); return; }
+  if (f.art === 'bonbon' || f.art === 'lolli') { bling(); konfettiRegen(f.x, f.y, 30); suessesRaus(f.x, f.y, f.art); return; }
+  // Obst fällt herunter
+  tock(); konfettiRegen(f.x, f.y, 10, .6, true);
+  fallend.push({ art: f.art, x: f.x, y: f.y, vy: 0, dreh: f.dreh, vr: zufall(-3, 3) });
+  korb.ziel = Math.max(KORB_MIN, Math.min(KORB_MAX, f.x));   // der Korb fährt von selbst darunter: jeder Treffer zählt
+}
+function inDenKorb(f) {
+  const zaehlt = f.art === 'gold' ? 3 : 1;
+  gesammelt += zaehlt; imKorbZahl = Math.min(ZIEL, imKorbZahl + zaehlt); imKorb();
+  korb.huepf = 1;
+  const ky = BODEN - 90;
+  konfettiRegen(f.x, ky, f.art === 'gold' ? 120 : 24, f.art === 'gold' ? 1.4 : .8);
+  if (f.art === 'gold') for (let k = 0; k < 2; k++) suessesRaus(f.x, ky, 'bonbon');
+  if (imKorbZahl >= ZIEL && !feiern) korbVoll();
+}
+function kastaniePlatzt(f) {
+  // Kastanie prallt auf den Korbrand: die stachelige Schale platzt auf und fliegt weg,
+  // die Kastanie hüpft mit großen Augen hoch und plumpst dann in den Korb
+  const y = BODEN - 105;
+  boing(); konfettiRegen(f.x, y, 12, .6, true);
+  for (const seite of [-1, 1]) schalen.push({ x: f.x + seite * 8, y, vx: seite * zufall(220, 340), vy: -zufall(380, 520), dreh: 0, vr: seite * zufall(6, 10), seite, leben: 1.8 });
+  huepfer.push({ art: f.art, x: f.x, y, vy: -720, t: 0, dreh: 0 });
+}
+function korbVoll() {
+  // Korb voll: Konfetti-Regen, dann eine neue Runde mit leerem Korb (der Korb fährt etwas schneller)
+  feiern = 2.2; fanfare();
+  for (let k = 0; k < 6; k++) setTimeout(() => konfettiRegen(zufall(200, 1400), -20, 90, 1.2), k * 200);
+}
+
+function spielGeschafft() {
+  // Ende: Abschlusskarte, 3 Bonbons als Belohnung
+  vorbei = true; runde++; fanfare();
+  document.querySelector('#endeObst span').textContent = gesammelt;
+  for (let k = 0; k < 3; k++) setTimeout(() => suessesRaus(800, 450, 'bonbon'), k * 250);
+  document.getElementById('ende').classList.add('zeigen');
+}
+function neuesSpiel(w) {
+  welt = w;
+  document.getElementById('ende').classList.remove('zeigen');
+  document.querySelectorAll('[data-welt]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.welt === w));
+  baum.length = 0; fallend.length = 0; fallobst.length = 0; schalen.length = 0; huepfer.length = 0; nuesse.length = 0;
+  vorbei = false; feiern = 0; runde = 1; imKorbZahl = 0; gesammelt = 0; goldInRunde = false; goldFaellig = zeit + zufall(20, 30);
+  for (let k = 0; k < 6; k++) wachsen('blaetter', k % 3);
+  for (let k = 0; k < VOLL; k++) wachsen(null, k % 3);
+}
+document.getElementById('nochmal').addEventListener('click', () => { tonAn(); bling(); neuesSpiel((welt + 1) % 3); });
+document.getElementById('spielwahl').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-welt]'); if (b) { tonAn(); bling(); neuesSpiel(+b.dataset.welt); }
+});
+document.getElementById('spielwahl').addEventListener('pointerdown', (e) => e.stopPropagation());
+document.getElementById('ende').addEventListener('pointerdown', (e) => e.stopPropagation());
+
+// ---------- Malen ----------
+function obstMalen(art, x, y, gr = 1, dreh = 0) {
+  const o = OBST[art];
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  const v = g.createRadialGradient(-o.rx * .35, -o.ry * .4, 3, 0, 0, o.rx * 1.2);
+  v.addColorStop(0, o.farbe[0]); v.addColorStop(.55, o.farbe[1]); v.addColorStop(1, o.farbe[2]);
+  g.fillStyle = v; g.beginPath();
+  if (art === 'zitrone') { g.ellipse(0, 0, o.rx, o.ry, 0, 0, Math.PI * 2); g.moveTo(o.rx, 0); g.ellipse(o.rx, 0, 6, 5, 0, 0, Math.PI * 2); }
+  else if (art === 'apfel') { g.moveTo(0, -o.ry * .7); g.bezierCurveTo(-o.rx * 1.3, -o.ry * 1.3, -o.rx * 1.2, o.ry * 1.1, 0, o.ry); g.bezierCurveTo(o.rx * 1.2, o.ry * 1.1, o.rx * 1.3, -o.ry * 1.3, 0, -o.ry * .7); }
+  else g.arc(0, 0, o.rx, 0, Math.PI * 2);
+  g.fill();
+  // Stiel und Blatt
+  g.strokeStyle = '#7a4a1f'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -o.ry * .8); g.lineTo(2, -o.ry - 10); g.stroke();
+  g.fillStyle = '#5cb85c'; g.beginPath(); g.ellipse(12, -o.ry - 6, 12, 6, -.5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(-o.rx * .35, -o.ry * .35, o.rx * .22, o.ry * .14, -.6, 0, Math.PI * 2); g.fill();
+  if (art === 'gold') for (let k = 0; k < 3; k++) stern(Math.cos(zeit * 3 + k * 2.1) * 48, Math.sin(zeit * 3 + k * 2.1) * 48, 8, '#fff6a0');
+  g.restore();
+}
+function stielMalen(ry) {
+  g.strokeStyle = '#7a4a1f'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -ry * .8); g.lineTo(2, -ry - 10); g.stroke();
+  g.fillStyle = welt === 2 ? '#e8892b' : '#5cb85c'; g.beginPath(); g.ellipse(12, -ry - 6, 12, 6, -.5, 0, Math.PI * 2); g.fill();
+}
+function glanz(x, y, rx, ry) { g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(x, y, rx, ry, -.6, 0, Math.PI * 2); g.fill(); }
+function nussSorteMalen(art, x, y, gr = 1, dreh = 0) {
+  gr *= 1.3;   // Nüsse etwas größer, damit man sie im Baum gut sieht
+  if (art === 'erdnuss') { g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr); stielMalen(12); g.restore(); nussMalen(x, y, dreh + Math.PI / 2, gr * 1.9); return; }
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  if (art === 'mandel') {
+    stielMalen(30);
+    g.fillStyle = '#c68a4e'; g.strokeStyle = '#5a3a18'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -30); g.bezierCurveTo(26, -14, 22, 22, 0, 28); g.bezierCurveTo(-22, 22, -26, -14, 0, -30); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(122,74,31,.5)'; g.lineWidth = 2;
+    for (const k of [-9, 0, 9]) { g.beginPath(); g.moveTo(k * .4, -24); g.quadraticCurveTo(k * 1.4, 0, k * .6, 24); g.stroke(); }
+    glanz(-7, -10, 5, 9);
+  } else {   // Walnuss
+    stielMalen(27);
+    g.fillStyle = '#d8b07a'; g.strokeStyle = '#5a3a18'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(0, 0, 27, 29, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.strokeStyle = '#8a6030'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -29); g.lineTo(0, 29); g.stroke();
+    g.lineWidth = 2;
+    for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(sx * 6, -20); g.quadraticCurveTo(sx * 18, -12, sx * 8, -4); g.quadraticCurveTo(sx * 20, 4, sx * 8, 12); g.quadraticCurveTo(sx * 16, 20, sx * 6, 24); g.stroke(); }
+    glanz(-12, -12, 6, 4);
+  }
+  g.restore();
+}
+function kastanieMalen(x, y, gr = 1, dreh = 0) {
+  // hängende Kastanie in der stacheligen grünen Schale, oben schaut sie schon ein bisschen heraus
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  stielMalen(30);
+  g.strokeStyle = '#6a9a32'; g.lineWidth = 2.5;
+  for (let k = 0; k < 22; k++) { const w = k / 22 * Math.PI * 2; g.beginPath(); g.moveTo(Math.cos(w) * 26, Math.sin(w) * 26); g.lineTo(Math.cos(w) * 38, Math.sin(w) * 38); g.stroke(); }
+  const v = g.createRadialGradient(-8, -8, 3, 0, 0, 32); v.addColorStop(0, '#c5e88a'); v.addColorStop(1, '#7fb23f');
+  g.fillStyle = v; g.beginPath(); g.arc(0, 0, 29, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#8b4513'; g.beginPath(); g.ellipse(4, -6, 12, 8, -.4, 0, Math.PI * 2); g.fill();
+  glanz(1, -9, 4, 2.5);
+  g.restore();
+}
+function kastanieNacktMalen(x, y, gr = 1, dreh = 0, staunen = 0) {
+  // glänzende braune Kastanie mit hellem Boden und lustigen Kulleraugen
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  const v = g.createRadialGradient(-8, -10, 3, 0, 0, 32); v.addColorStop(0, '#c0692e'); v.addColorStop(1, '#6b2f0f');
+  g.fillStyle = v; g.beginPath(); g.moveTo(0, -28); g.bezierCurveTo(26, -26, 30, 10, 26, 16); g.lineTo(-26, 16); g.bezierCurveTo(-30, 10, -26, -26, 0, -28); g.fill();
+  g.fillStyle = '#e8d2a6'; g.beginPath(); g.moveTo(-26, 14); g.quadraticCurveTo(0, 34, 26, 14); g.quadraticCurveTo(0, 22, -26, 14); g.fill();
+  g.beginPath(); g.ellipse(0, 18, 26, 9, 0, 0, Math.PI * 2); g.fill();
+  glanz(-10, -14, 7, 4);
+  const a = 6 + staunen * 2;
+  for (const sx of [-9, 9]) { g.fillStyle = '#fff'; g.beginPath(); g.arc(sx, -4, a, 0, Math.PI * 2); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(sx + Math.sin(zeit * 6) * 1.5, -3, a * .45, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = '#3a1a08'; g.lineWidth = 2.5; g.beginPath();
+  if (staunen > .3) g.arc(0, 8, 4, 0, Math.PI * 2); else g.arc(0, 5, 6, .2, Math.PI - .2);
+  g.stroke();
+  g.restore();
+}
+function schaleMalen(s) {
+  g.save(); g.translate(s.x, s.y); g.rotate(s.dreh); g.globalAlpha = Math.min(1, s.leben);
+  const a = s.seite < 0 ? Math.PI / 2 : -Math.PI / 2, b = a + Math.PI;
+  g.strokeStyle = '#6a9a32'; g.lineWidth = 2.5;
+  for (let k = 0; k <= 10; k++) { const w = a + k / 10 * Math.PI; g.beginPath(); g.moveTo(Math.cos(w) * 26, Math.sin(w) * 26); g.lineTo(Math.cos(w) * 38, Math.sin(w) * 38); g.stroke(); }
+  g.fillStyle = '#8fc24a'; g.beginPath(); g.arc(0, 0, 29, a, b); g.closePath(); g.fill();
+  g.fillStyle = '#f6f2d8'; g.beginPath(); g.arc(0, 0, 21, a, b); g.closePath(); g.fill();
+  g.restore(); g.globalAlpha = 1;
+}
+// malt jede Sorte (im Baum, im Korb, oben in den Plätzen)
+function dingMalen(art, x, y, gr = 1, dreh = 0, imBaum = false) {
+  if (art === 'zitrone' || art === 'orange' || art === 'apfel' || art === 'gold') obstMalen(art, x, y, gr, dreh);
+  else if (art === 'kastanie') { if (imBaum) kastanieMalen(x, y, gr, dreh); else kastanieNacktMalen(x, y, gr * .9, dreh); }
+  else nussSorteMalen(art, x, y, gr, dreh);
+}
+function blaetterMalen(x, y, gr) {
+  g.save(); g.translate(x, y); g.scale(gr, gr);
+  [[0, 0, 0], [-22, 8, -.8], [22, 8, .8], [-12, -16, -.4], [12, -16, .4]].forEach(([a, b, w], k) => {
+    g.fillStyle = (welt === 2 ? ['#ffb347', '#ffd27a', '#e8892b', '#ffe0a0', '#f4a640'] : ['#b6e36a', '#d4f08a', '#9fd65a', '#e2f7a0', '#c2ea74'])[k]; g.strokeStyle = welt === 2 ? '#b5651d' : '#3f9142'; g.lineWidth = 2.5;
+    g.beginPath(); g.ellipse(a, b, 24, 12, w, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(a - Math.cos(w) * 18, b - Math.sin(w) * 18); g.lineTo(a + Math.cos(w) * 18, b + Math.sin(w) * 18); g.stroke();
+  });
+  g.restore();
+}
+function stern(x, y, r, farbe) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const w = i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; g.lineTo(x + Math.cos(w) * rr, y + Math.sin(w) * rr); }
+  g.closePath(); g.fillStyle = farbe; g.fill();
+}
+function bonbonMalen(x, y, gr, farbe, dreh = 0) {
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  g.fillStyle = farbe;
+  g.beginPath(); g.moveTo(-14, 0); g.lineTo(-26, -10); g.lineTo(-26, 10); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(14, 0); g.lineTo(26, -10); g.lineTo(26, 10); g.closePath(); g.fill();
+  g.beginPath(); g.arc(0, 0, 15, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3;
+  g.beginPath(); g.arc(0, 0, 9, -Math.PI * .9, -Math.PI * .1); g.stroke();
+  g.restore();
+}
+function lolliMalen(x, y, gr, dreh = 0) {
+  g.save(); g.translate(x, y); g.rotate(dreh * .3); g.scale(gr, gr);
+  g.fillStyle = '#fff'; g.fillRect(-2.5, 8, 5, 30);
+  const farben = ['#ff6fb8', '#ffffff', '#2bb3b1', '#ffffff'];
+  for (let k = 0; k < 8; k++) { g.beginPath(); g.moveTo(0, -6); g.arc(0, -6, 18, k * Math.PI / 4 + dreh, (k + 1) * Math.PI / 4 + dreh); g.closePath(); g.fillStyle = farben[k % 4]; g.fill(); }
+  g.strokeStyle = '#ff6fb8'; g.lineWidth = 2; g.beginPath(); g.arc(0, -6, 18, 0, Math.PI * 2); g.stroke();
+  g.restore();
+}
+function nussMalen(x, y, dreh, gr = 1.25) {
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  g.fillStyle = '#d9a35c'; g.beginPath(); g.ellipse(-8, 0, 11, 9, 0, 0, Math.PI * 2); g.ellipse(8, 0, 11, 9, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#c48a43'; g.beginPath(); g.ellipse(0, 0, 5, 7, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(122,74,31,.35)'; for (let k = -12; k <= 12; k += 6) { g.beginPath(); g.arc(k, -2, 1.6, 0, Math.PI * 2); g.fill(); }
+  g.restore();
+}
+function hintergrundMalen() {
+  const v = g.createLinearGradient(0, 0, 0, BODEN); v.addColorStop(0, '#9fd8ff'); v.addColorStop(1, '#e8f7ff');
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+  // Sonne und Wolken
+  g.fillStyle = 'rgba(255,230,120,.9)'; g.beginPath(); g.arc(1460, 130, 60, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 4; i++) {
+    const x = ((i * 470 + zeit * 14) % (W + 300)) - 150, y = 90 + (i * 37) % 90;
+    g.fillStyle = 'rgba(255,255,255,.9)';
+    [[0, 0, 36], [34, -12, 32], [68, 0, 34]].forEach(([a, b, r]) => { g.beginPath(); g.arc(x + a, y + b, r, 0, Math.PI * 2); g.fill(); });
+  }
+  // Meer am Horizont (Savas' Fenster zeigt das Meer) und Wiese
+  g.fillStyle = '#5fc3e4'; g.fillRect(0, 560, W, 40);
+  g.fillStyle = '#a7dfa4'; g.beginPath(); g.moveTo(0, 600); g.quadraticCurveTo(400, 560, 800, 600); g.quadraticCurveTo(1200, 640, 1600, 590); g.lineTo(1600, H); g.lineTo(0, H); g.fill();
+  g.fillStyle = '#8fd28d'; g.fillRect(0, BODEN, W, H - BODEN);
+}
+const KRONEN_FARBEN = [['#5cb85c', '#6cc46a'], ['#7fae4e', '#8fbf5a'], ['#e8892b', '#f4a640', '#6cae4a', '#ffb347']];
+function baumMalen() {
+  BAEUME.forEach((bm, t) => {
+    // Stamm
+    const x = bm.x;
+    g.fillStyle = welt === 1 ? '#9a7048' : '#8a5a3c';
+    g.beginPath(); g.moveTo(x - 58, BODEN + 10); g.quadraticCurveTo(x - 30, 680, x - 40, 520); g.lineTo(x + 40, 520); g.quadraticCurveTo(x + 30, 680, x + 58, BODEN + 10); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(90,50,20,.45)'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 10, 780); g.lineTo(x - 5, 620); g.moveTo(x + 14, 740); g.lineTo(x + 10, 580); g.stroke();
+    // Krone aus grünen (bei Kastanien herbstlichen) Wolken
+    const KREISE = [[0, 0, 215], [-180, 50, 150], [180, 50, 150], [-120, -110, 150], [120, -110, 150], [0, -160, 130], [-70, 130, 155], [90, 130, 150], [-230, -20, 120], [230, -20, 120]];
+    const farben = KRONEN_FARBEN[welt];
+    KREISE.forEach(([a, b, r], k) => { g.fillStyle = farben[(k + t) % farben.length]; g.beginPath(); g.arc(x + a, bm.y + b + 20, r, 0, Math.PI * 2); g.fill(); });
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.arc(x - 90, bm.y - 70, 110, 0, Math.PI * 2); g.fill();
+    // Mandelbaum mit rosa Blüten
+    if (welt === 1 && t === 1) for (let k = 0; k < 26; k++) { const w = k * 2.4, r = 60 + (k * 37) % 220; g.fillStyle = 'rgba(255,190,220,.9)'; g.beginPath(); g.arc(x + Math.cos(w) * r, bm.y + 20 + Math.sin(w) * r * .7, 9, 0, Math.PI * 2); g.fill(); }
+  });
+}
+function schleuderMalen() {
+  g.lineCap = 'round';
+  // große Holzschleuder neben den Stufen-Knöpfen
+  g.strokeStyle = '#7a4a1f'; g.lineWidth = 34;
+  g.beginPath(); g.moveTo(600, BODEN + 10); g.lineTo(600, 740); g.moveTo(600, 750); g.lineTo(550, 665); g.moveTo(600, 750); g.lineTo(650, 665); g.stroke();
+  g.strokeStyle = '#b0743a'; g.lineWidth = 12;
+  g.beginPath(); g.moveTo(594, BODEN + 10); g.lineTo(594, 748); g.stroke();
+  // Band mit Erdnuss
+  let bx = RUHE.x, by = RUHE.y;
+  if (ziehen && zielPunkt) { const r = richtung(); bx -= r.x * 50; by -= r.y * 50; }
+  else if (spannung > 0) { by += Math.sin(spannung * 20) * spannung * 10; }
+  g.strokeStyle = '#2bb3b1'; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(550, 665); g.lineTo(bx - 10, by); g.moveTo(650, 665); g.lineTo(bx + 10, by); g.stroke();
+  nussMalen(bx, by, .3, 1.4);
+}
+function korbMalen() {
+  const x = korb.x, y = BODEN + 4, b = korb.b, hp = Math.sin(korb.huepf * 10) * korb.huepf * 8;
+  g.save(); g.translate(x, y - hp);
+  // Obst, das schon im Korb liegt, schaut oben heraus
+  const sichtbar = Math.min(imKorbZahl, ZIEL);
+  for (let i = 0; i < sichtbar; i++) dingMalen(ARTEN[welt][i % 3], -b * .38 + (i % 5) * (b * .19), -92 - Math.floor(i / 5) * 22, .7, (i % 3 - 1) * .3);
+  g.fillStyle = '#c98a3d'; g.beginPath(); g.moveTo(-b / 2, -95); g.lineTo(b / 2, -95); g.lineTo(b / 2 - 22, 0); g.lineTo(-b / 2 + 22, 0); g.closePath(); g.fill();
+  g.strokeStyle = '#a8692a'; g.lineWidth = 4;
+  for (let k = -80; k <= -10; k += 22) { g.beginPath(); g.moveTo(-b / 2 + 6 - (k + 95) * .12, k); g.lineTo(b / 2 - 6 + (k + 95) * .12, k); g.stroke(); }
+  for (let k = -b / 2 + 30; k < b / 2; k += 30) { g.beginPath(); g.moveTo(k, -95); g.lineTo(k * .8, 0); g.stroke(); }
+  g.fillStyle = '#e0a458'; g.beginPath(); g.roundRect(-b / 2 - 8, -104, b + 16, 16, 8); g.fill();
+  // Henkel
+  g.strokeStyle = '#a8692a'; g.lineWidth = 9; g.beginPath(); g.arc(0, -100, b * .42, Math.PI, 0); g.stroke();
+  // rosa Schleife
+  g.fillStyle = '#ff6fb8'; g.beginPath(); g.moveTo(0, -60); g.lineTo(-24, -74); g.lineTo(-24, -46); g.closePath(); g.fill(); g.beginPath(); g.moveTo(0, -60); g.lineTo(24, -74); g.lineTo(24, -46); g.closePath(); g.fill();
+  g.beginPath(); g.arc(0, -60, 8, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+function zaehlerMalen() {
+  g.fillStyle = 'rgba(255,255,255,.82)';
+  g.beginPath(); g.roundRect(24, 18, 420, 68, 34); g.fill();
+  g.font = '800 42px "Segoe UI", system-ui, sans-serif'; g.textBaseline = 'middle';
+  bonbonMalen(ZAEHLER.bonbon.x, ZAEHLER.bonbon.y, 1.1 + zaehlerHuepf.bonbon * .4, '#ff6fb8');
+  g.fillStyle = '#7049b8'; g.fillText(bonbons, ZAEHLER.bonbon.x + 42, ZAEHLER.bonbon.y + 2);
+  lolliMalen(ZAEHLER.lolli.x, ZAEHLER.lolli.y + 4, .95 + zaehlerHuepf.lolli * .4);
+  g.fillStyle = '#7049b8'; g.fillText(lollis, ZAEHLER.lolli.x + 34, ZAEHLER.lolli.y + 2);
+  // Ziel oben in der Mitte: zehn Plätze, die sich füllen, wenn Obst im Korb landet
+  g.fillStyle = 'rgba(255,255,255,.82)'; g.beginPath(); g.roundRect(520, 18, 600, 68, 34); g.fill();
+  for (let i = 0; i < ZIEL; i++) {
+    const x = 560 + i * 58, y = 52;
+    if (i < imKorbZahl) dingMalen(ARTEN[welt][i % 3], x, y + 4, welt === 2 ? .7 : .75);
+    else { g.strokeStyle = 'rgba(112,73,184,.35)'; g.lineWidth = 3; g.setLineDash([6, 5]); g.beginPath(); g.arc(x, y, 20, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); }
+  }
+  for (let i = 0; i < Math.min(runde - 1, 10); i++) {
+    const x = 1560 - i * 40, y = 125;
+    g.fillStyle = '#c98a3d'; g.beginPath(); g.moveTo(x - 16, y - 10); g.lineTo(x + 16, y - 10); g.lineTo(x + 11, y + 10); g.lineTo(x - 11, y + 10); g.closePath(); g.fill();
+    g.fillStyle = '#ff9f1c'; g.beginPath(); g.arc(x - 6, y - 13, 7, 0, Math.PI * 2); g.fill(); g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(x + 6, y - 13, 7, 0, Math.PI * 2); g.fill();
+  }
+}
+
+// ---------- Ablauf ----------
+let zeit = 0, letzte = performance.now(), naechstesWachsen = 0;
+function schritt(jetzt) {
+  const dt = Math.min(.05, (jetzt - letzte) / 1000); letzte = jetzt; zeit += dt;
+
+  // Baum wächst nach: Obst und ein paar Blätterbüschel
+  naechstesWachsen -= dt;
+  const obstZahl = baum.filter((f) => OBST[f.art] && f.art !== 'gold').length;
+  if (naechstesWachsen <= 0 && !feiern) {
+    if (obstZahl < 8) for (let k = 0; k < VOLL; k++) wachsen(null, k % 3);
+    else if (baum.filter((f) => f.art === 'blaetter').length < 6) wachsen('blaetter');
+    naechstesWachsen = 1.2;
+  }
+  // goldene Orange einmal je Runde; Bonbons und Lollis nach Zeitplan (verpasst man nichts, sie bleiben hängen)
+  if (!goldInRunde && zeit >= goldFaellig && !feiern) { goldInRunde = true; wachsen('gold'); }
+  for (const art of ['bonbon', 'lolli']) {
+    if (zeit < faellig[art] || baum.some((f) => f.art === art)) continue;
+    wachsen(art); neuPlanen(art);
+  }
+  baum.forEach((f) => { f.gr = Math.min(1, f.gr + dt * 2.5); });
+
+  // Korb fährt hin und her (in jeder Runde ein bisschen schneller)
+  if (korb.ziel !== null) {
+    const d = korb.ziel - korb.x, schritt = 2200 * dt;
+    if (Math.abs(d) <= schritt) { korb.x = korb.ziel; korb.ziel = null; } else korb.x += Math.sign(d) * schritt;
+  } else korb.x += korb.richtung * STUFE_KORB[stufe] * (1 + Math.min(runde - 1, 6) * .08) * dt;
+  if (korb.x > KORB_MAX) { korb.x = KORB_MAX; korb.richtung = -1; }
+  if (korb.x < KORB_MIN) { korb.x = KORB_MIN; korb.richtung = 1; }   // fährt unter allen drei Bäumen, hinter der Schleuder durch
+  korb.huepf = Math.max(0, korb.huepf - dt * 2.5);
+  spannung = Math.max(0, spannung - dt * 2.5);
+
+  // Erdnüsse fliegen
+  for (let i = nuesse.length - 1; i >= 0; i--) {
+    const s = nuesse[i];
+    s.vy += SCHWERE * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.dreh += dt * 14;
+    let weg = s.y > H + 60 || s.x < -60 || s.x > W + 60;
+    for (let k = baum.length - 1; k >= 0 && !weg; k--) {
+      const f = baum[k];
+      if (f.gr > .6 && Math.hypot(s.x - f.x, s.y - f.y) < trefferRadius(f)) { baum.splice(k, 1); getroffen(f); weg = true; }   // die Erdnuss bleibt am ersten Treffer hängen
+    }
+    if (weg) nuesse.splice(i, 1);
+  }
+
+  // fallendes Obst: landet im Korb oder im Gras
+  for (let i = fallend.length - 1; i >= 0; i--) {
+    const f = fallend[i];
+    f.vy += 1300 * dt; f.y += f.vy * dt; f.dreh += f.vr * dt;
+    if (welt === 2) { if (f.y >= BODEN - 105) { fallend.splice(i, 1); f.x = korb.x; kastaniePlatzt(f); } continue; }
+    // jede Frucht landet im Korb (er ist rechtzeitig darunter; zur Sicherheit rutscht sie hinein)
+    if (f.y >= BODEN - 100) { fallend.splice(i, 1); f.x = korb.x; inDenKorb(f); }
+  }
+  for (let i = fallobst.length - 1; i >= 0; i--) {
+    const f = fallobst[i]; f.vy += 1300 * dt; f.y += f.vy * dt; f.x += f.vx * dt; f.dreh += f.vx * dt / 30; f.leben -= dt;
+    if (f.y > BODEN - 20) { f.y = BODEN - 20; f.vy *= -.35; f.vx *= .9; }
+    if (f.leben <= 0) fallobst.splice(i, 1);
+  }
+
+  // Kastanienschalen fliegen auseinander; Kastanien hüpfen und fliegen dann in die Plätze oben
+  for (let i = schalen.length - 1; i >= 0; i--) {
+    const sc = schalen[i]; sc.vy += 1300 * dt; sc.x += sc.vx * dt; sc.y += sc.vy * dt; sc.dreh += sc.vr * dt; sc.leben -= dt;
+    if (sc.y > BODEN - 25) { sc.y = BODEN - 25; sc.vy *= -.3; sc.vx *= .6; sc.vr *= .6; }
+    if (sc.leben <= 0) schalen.splice(i, 1);
+  }
+  for (let i = huepfer.length - 1; i >= 0; i--) {
+    const h = huepfer[i]; h.t += dt;
+    h.vy += 1500 * dt; h.y += h.vy * dt; h.x = korb.x; h.dreh = Math.sin(h.t * 14) * .3;
+    if (h.vy > 0 && h.y >= BODEN - 105) { huepfer.splice(i, 1); inDenKorb(h); }
+  }
+
+  // Korb voll: kurz feiern, dann neue Runde
+  if (feiern) {
+    feiern = Math.max(0, feiern - dt);
+    if (!feiern) { if (runde >= KOERBE) spielGeschafft(); else { runde++; imKorbZahl = 0; goldInRunde = false; goldFaellig = zeit + zufall(20, 30); bling(); } }
+  }
+
+  // Konfetti und Blätter wirbeln herunter
+  for (let i = konfetti.length - 1; i >= 0; i--) {
+    const k = konfetti[i];
+    k.vx *= .985; k.vy = Math.min(k.vy + 380 * dt, k.blatt ? 110 : 160); k.x += (k.vx + Math.sin(zeit * 4 + i) * (k.blatt ? 60 : 30)) * dt; k.y += k.vy * dt; k.rot += k.vr * dt; k.leben -= dt;
+    if (k.leben <= 0 || k.y > H + 20) konfetti.splice(i, 1);
+  }
+
+  // Süßes fliegt zum Zähler oben links
+  for (let i = suesses.length - 1; i >= 0; i--) {
+    const k = suesses[i]; k.t += dt; k.dreh += dt * 5;
+    if (k.t < .45) { k.vy += 700 * dt; k.x += k.vx * dt; k.y += k.vy * dt; }
+    else {
+      const z = ZAEHLER[k.art], f = Math.min(1, dt * 7);
+      k.x += (z.x - k.x) * f; k.y += (z.y - k.y) * f;
+      if (Math.hypot(z.x - k.x, z.y - k.y) < 14) {
+        suesses.splice(i, 1); bling();
+        if (k.art === 'lolli') { lollis++; localStorage.setItem('kekswelt-lollis', lollis); zaehlerHuepf.lolli = 1; }
+        else { bonbons++; localStorage.setItem('kekswelt-bonbons', bonbons); zaehlerHuepf.bonbon = 1; }
+      }
+    }
+  }
+  zaehlerHuepf.bonbon = Math.max(0, zaehlerHuepf.bonbon - dt * 4); zaehlerHuepf.lolli = Math.max(0, zaehlerHuepf.lolli - dt * 4);
+
+  zeichnen();
+  requestAnimationFrame(schritt);
+}
+
+function zeichnen() {
+  g.setTransform(massstab, 0, 0, massstab, 0, 0);
+  g.clearRect(0, 0, W, H);
+  hintergrundMalen();
+  baumMalen();
+  baum.forEach((f) => {
+    const wack = Math.sin(zeit * 2 + f.phase) * .12;
+    if (f.art === 'blaetter') blaetterMalen(f.x, f.y, f.gr);
+    else if (f.art === 'bonbon') { g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(f.x, f.y - 40); g.lineTo(f.x, f.y - 14); g.stroke(); bonbonMalen(f.x, f.y, f.gr * 1.1, '#ff6fb8', wack); }
+    else if (f.art === 'lolli') lolliMalen(f.x, f.y, f.gr * 1.15, zeit);
+    else dingMalen(f.art, f.x, f.y, f.gr, f.dreh + wack, true);
+  });
+  fallobst.forEach((f) => { g.globalAlpha = Math.min(1, f.leben); obstMalen(f.art, f.x, f.y, 1, f.dreh); });
+  g.globalAlpha = 1;
+  korbMalen();
+  fallend.forEach((f) => dingMalen(f.art, f.x, f.y, 1, f.dreh, true));
+  schalen.forEach(schaleMalen);
+  huepfer.forEach((h) => { if (h.art === 'gold') obstMalen('gold', h.x, h.y, 1, h.dreh); else kastanieNacktMalen(h.x, h.y, 1.15, h.dreh, h.vy < 0 ? 1 : 0); });
+  // Zielhilfe: gepunktete Flugbahn
+  if (ziehen && zielPunkt) {
+    const { punkte, ziel } = bahn();
+    punkte.forEach((p, i) => {
+      g.beginPath(); g.arc(p.x, p.y, 10, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
+      g.beginPath(); g.arc(p.x, p.y, 6, 0, Math.PI * 2); g.fillStyle = '#ff9f1c'; g.fill();
+    });
+    if (ziel) {
+      // angepeiltes Ziel: pulsierender rosa Ring
+      g.strokeStyle = '#ff3d8f'; g.lineWidth = 6; g.beginPath(); g.arc(ziel.x, ziel.y, trefferRadius(ziel) + 10 + Math.sin(zeit * 10) * 4, 0, Math.PI * 2); g.stroke();
+    }
+  }
+  schleuderMalen();
+  nuesse.forEach((s) => nussMalen(s.x, s.y, s.dreh));
+  suesses.forEach((k) => { if (k.art === 'lolli') lolliMalen(k.x, k.y, 1, k.dreh); else bonbonMalen(k.x, k.y, 1, k.farbe, k.dreh); });
+  konfetti.forEach((k) => {
+    g.save(); g.translate(k.x, k.y); g.rotate(k.rot); g.globalAlpha = Math.min(1, k.leben); g.fillStyle = k.farbe;
+    if (k.blatt) { g.beginPath(); g.ellipse(0, 0, k.b / 2, k.h / 2, 0, 0, Math.PI * 2); g.fill(); }
+    else g.fillRect(-k.b / 2, -k.h / 2, k.b, k.h * Math.abs(Math.cos(k.rot * 1.7)) + 1);
+    g.restore();
+  });
+  g.globalAlpha = 1;
+  zaehlerMalen();
+}
+
+stufeSetzen(stufe);
+neuesSpiel(0);
+baum.forEach((f) => { f.gr = 1; });
+requestAnimationFrame(schritt);
+</script>
+</body>
+</html>
