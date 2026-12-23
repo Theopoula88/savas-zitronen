@@ -46,7 +46,7 @@
   .gross .zu { display: none; } html.vollbild .gross .auf { display: none; } html.vollbild .gross .zu { display: block; }
   @media (orientation: landscape) and (max-height: 500px) {
     header { display: none; } body { overflow: hidden; } .aussen { padding: 0; }
-    .buehne { width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9)); min-width: 0; max-width: none; border-radius: 0; box-shadow: none; }
+    .buehne { width: 100vw; height: 100vh; height: 100dvh; aspect-ratio: auto; min-width: 0; max-width: none; border-radius: 0; box-shadow: none; }
   }
   .drehtipp { display: none; }
   @media (orientation: portrait) and (max-width: 600px) {
@@ -58,10 +58,10 @@
   html.vollbild, html.vollbild body { background: #2b2340; overflow: hidden; }
   html.vollbild header, html.vollbild .drehtipp { display: none; }
   html.vollbild .aussen { padding: 0; height: 100vh; height: 100dvh; display: grid; place-items: center; }
-  html.vollbild .buehne { width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9)); min-width: 0; max-width: none; border-radius: 0; box-shadow: none; }
+  html.vollbild .buehne { width: 100vw; height: 100vh; height: 100dvh; aspect-ratio: auto; min-width: 0; max-width: none; border-radius: 0; box-shadow: none; }
   /* groß, aber das Handy steht noch hochkant (Drehen gesperrt): Spielfeld quer über den Bildschirm legen */
   @media (orientation: portrait) {
-    html.vollbild .buehne { position: fixed; left: 50%; top: 50%; width: min(100vh, calc(100vw * 16 / 9)); width: min(100dvh, calc(100vw * 16 / 9));
+    html.vollbild .buehne { position: fixed; left: 50%; top: 50%; width: 100vh; width: 100dvh; height: 100vw;
                             transform: translate(-50%, -50%) rotate(90deg); }
   }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
@@ -193,12 +193,14 @@ const W = 1600, H = 900, BODEN = 840;
 const buehne = document.getElementById('buehne');
 const leinwand = document.getElementById('leinwand');
 const g = leinwand.getContext('2d');
-let massstab = 1;
+let massstab = 1, randX = 0, randY = 0;   // Rand: so viel Welt ist links/oben zusätzlich zu sehen (breite Handys)
 function groesse() {
   // offsetWidth/Height: echte Größe, auch wenn das Spielfeld auf dem Handy gedreht ist
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   leinwand.width = Math.round(buehne.offsetWidth * dpr); leinwand.height = Math.round(buehne.offsetHeight * dpr);
-  massstab = leinwand.width / W;
+  // Spielwelt (1600 × 900) ganz sichtbar und mittig; auf breiten Handys wird der Hintergrund an den Seiten weitergemalt
+  massstab = Math.min(leinwand.width / W, leinwand.height / H);
+  randX = (leinwand.width / massstab - W) / 2; randY = (leinwand.height / massstab - H) / 2;
 }
 addEventListener('resize', groesse); groesse();
 
@@ -334,8 +336,9 @@ const neuPlanen = (art) => { faellig[art] = zeit + zufall(...ABSTAND[art]); };
 function stelle(e) {
   const r = leinwand.getBoundingClientRect();
   // Spielfeld um 90° gedreht (Handy hochkant, groß): Finger-Stelle zurückdrehen
-  if (gedreht()) return { x: (e.clientY - r.top) / r.height * W, y: (r.right - e.clientX) / r.width * H };
-  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  const bw = W + 2 * randX, bh = H + 2 * randY;
+  if (gedreht()) return { x: (e.clientY - r.top) / r.height * bw - randX, y: (r.right - e.clientX) / r.width * bh - randY };
+  return { x: (e.clientX - r.left) / r.width * bw - randX, y: (e.clientY - r.top) / r.height * bh - randY };
 }
 leinwand.addEventListener('pointerdown', (e) => {
   // Handy: beim ersten Antippen groß und quer machen (dieses Antippen zielt noch nicht)
@@ -728,8 +731,9 @@ function schritt(jetzt) {
 }
 
 function zeichnen() {
-  g.setTransform(massstab, 0, 0, massstab, 0, 0);
-  g.clearRect(0, 0, W, H);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, leinwand.width, leinwand.height);
+  if (randX > 1 || randY > 1) { g.setTransform(leinwand.width / W, 0, 0, leinwand.height / H, 0, 0); hintergrundMalen(); }   // Ränder füllen
+  g.setTransform(massstab, 0, 0, massstab, randX * massstab, randY * massstab);
   hintergrundMalen();
   baumMalen();
   baum.forEach((f) => {
