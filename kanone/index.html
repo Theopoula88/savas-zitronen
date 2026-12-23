@@ -335,7 +335,9 @@ function loslassen() {
   const m = muendung();
   // Teller-Spiel: die Kastanie sucht sich den Teller, auf den man ungefähr zeigt, und fliegt ihm hinterher (trifft immer)
   let zielTeller = null;
-  if (level === 1) {
+  // zeigt man auf ein Bonbon, fliegt die Kastanie zum Bonbon und nicht zum Teller
+  const aufBonbon = schwebend.some((b) => Math.hypot(b.x - ziel.x, b.y - ziel.y) < 90);
+  if (level === 1 && !aufBonbon) {
     let abst = 450;
     for (const t of teller) { const a = Math.hypot(t.x - ziel.x, t.y - ziel.y); if (a < abst) { abst = a; zielTeller = t; } }
     if (zielTeller) ziel = { x: zielTeller.x, y: zielTeller.y };
@@ -459,12 +461,14 @@ function raederMalen() {
 }
 function maschineMalen() {
   // Savas sitzt auf einer Holzkiste neben der Tellermaschine
-  const kx = 150, ky = BODEN;
-  g.fillStyle = '#b0743a'; g.beginPath(); g.roundRect(kx - 110, ky - 120, 220, 120, 10); g.fill();
-  g.strokeStyle = '#8a5a3c'; g.lineWidth = 5; g.strokeRect(kx - 100, ky - 110, 200, 100); g.beginPath(); g.moveTo(kx - 100, ky - 110); g.lineTo(kx + 100, ky - 10); g.stroke();
+  // hohe Kiste: Savas sitzt mit dem Po oben drauf, die Beine hängen vorne herunter bis fast auf den Boden
+  const kx = 150, ky = BODEN, kh = 200;
+  g.fillStyle = '#b0743a'; g.beginPath(); g.roundRect(kx - 110, ky - kh, 220, kh, 10); g.fill();
+  g.strokeStyle = '#8a5a3c'; g.lineWidth = 5; g.strokeRect(kx - 100, ky - kh + 10, 200, kh - 20);
+  g.beginPath(); g.moveTo(kx - 100, ky - kh + 10); g.lineTo(kx + 100, ky - 10); g.stroke();
   if (savasBild.complete && savasBild.naturalWidth) {
-    const h = 330, b = h * savasBild.naturalWidth / savasBild.naturalHeight;
-    g.drawImage(savasBild, kx - b / 2, ky - 108 - h, b, h);
+    const h = 400, b = h * savasBild.naturalWidth / savasBild.naturalHeight;
+    g.drawImage(savasBild, kx - b / 2, ky - kh + 175 - h * .92, b, h);
   }
   // Maschine: bunter Kasten mit Teller-Stapel und Wurfarm
   const m = MASCHINE;
@@ -579,7 +583,8 @@ function schritt(jetzt) {
   }
   maschineArm = Math.max(0, maschineArm - dt * 4);
   for (let i = teller.length - 1; i >= 0; i--) {
-    const t = teller[i]; t.vy += 250 * dt;   // Teller schweben ganz langsam t.x += t.vx * dt; t.y += t.vy * dt; t.dreh += t.vr * dt;
+    const t = teller[i]; t.vy += 250 * dt; t.x += t.vx * dt;   // Teller schweben ganz langsam
+    t.y += t.vy * dt; t.dreh += t.vr * dt;
     if (t.y > H + 60 || t.x > W + 80) teller.splice(i, 1);
   }
   for (let i = scherben.length - 1; i >= 0; i--) {
