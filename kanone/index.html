@@ -7,7 +7,7 @@
 <!--
   Spiel im Keks-Haus bei Savas und Nala (über einen Puzzle-Rahmen oder den Korb mit Kastanien im Zimmer).
   Schießbude: unten fährt eine kleine Kanone mit einem Korb Kastanien hin und her. Munition = die Kastanien, die man in
-  Savas' Baum-Spiel (Spiel 3) gesammelt hat (localStorage 'kekswelt-kastanien'). Leer: der Baum-Knopf oben rechts leuchtet.
+  Korb immer voll. Knopf oben rechts führt zu Savas Zitronen.
   Zielen: auf eine Stelle zeigen, die Kanone fährt dorthin und dreht das Rohr; beim Loslassen fliegt die Kastanie
   genau an diese Stelle (alles ist erreichbar, kein Frust).
   Ziel: eine lange Reihe Jahrmarkt-Tische mit 75 bunten Dosen. Getroffene Dosen fliegen nach hinten weg,
@@ -93,7 +93,7 @@
 <div class="aussen">
   <div class="buehne" id="buehne">
     <canvas id="leinwand" role="img"></canvas>
-    <a class="zumBaum" id="zumBaum" href="../?spiel=3"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="17" y="22" width="6" height="15" fill="#8a5a3c"/><circle cx="20" cy="15" r="12" fill="#6cae4a"/><circle cx="12" cy="20" r="7" fill="#f4a640"/><circle cx="28" cy="20" r="7" fill="#e8892b"/><circle cx="20" cy="14" r="4" fill="#8b4513"/></svg><span id="vorratZahl">0</span></a>
+    <a class="zumBaum" id="zumBaum" href="../?spiel=3"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="17" y="22" width="6" height="15" fill="#8a5a3c"/><circle cx="20" cy="15" r="12" fill="#6cae4a"/><circle cx="12" cy="20" r="7" fill="#f4a640"/><circle cx="28" cy="20" r="7" fill="#e8892b"/><circle cx="20" cy="14" r="4" fill="#8b4513"/></svg></a>
     <div class="spielwahl" role="group" id="spielwahl">
       <button data-level="0"><svg viewBox="0 0 40 40"><rect x="10" y="5" width="20" height="30" rx="4" fill="#ff6fb8"/><rect x="10" y="15" width="20" height="10" fill="#fff"/><rect x="9" y="4" width="22" height="4" rx="2" fill="#c9d3de"/><rect x="9" y="32" width="22" height="4" rx="2" fill="#c9d3de"/></svg><span>1</span></button><button data-level="1"><svg viewBox="0 0 40 40"><ellipse cx="20" cy="21" rx="16" ry="8" fill="#ff8a5c"/><ellipse cx="20" cy="19" rx="11" ry="4.5" fill="#ffd23f"/><ellipse cx="20" cy="19" rx="4" ry="1.8" fill="#ff8a5c"/></svg><span>2</span></button><button data-level="2"><svg viewBox="0 0 40 40"><rect x="18" y="20" width="4" height="18" fill="#8a5a3c"/><circle cx="20" cy="15" r="13" fill="#fff"/><circle cx="20" cy="15" r="9.5" fill="#ff3d7f"/><circle cx="20" cy="15" r="6" fill="#fff"/><circle cx="20" cy="15" r="2.8" fill="#ff3d7f"/></svg><span>3</span></button>
     </div>
@@ -335,18 +335,11 @@ leinwand.addEventListener('pointerdown', (e) => {
   zielPunkt = stelle(e);
 });
 leinwand.addEventListener('pointermove', (e) => { if (ziehen) zielPunkt = stelle(e); });
-// Munition: nur die Kastanien, die man in Savas' Baum-Spiel gesammelt hat
-let kastanien = +(localStorage.getItem('kekswelt-kastanien') || 0), leerWackeln = 0;
-function vorratZeigen() {
-  document.getElementById('vorratZahl').textContent = kastanien;
-  document.getElementById('zumBaum').classList.toggle('leer', kastanien <= 0);
-}
-vorratZeigen();
+// Der Kastanienkorb ist immer voll (Teas Wunsch); der Baum-Knopf oben rechts führt nur zu Savas Zitronen
+const kastanien = 5, leerWackeln = 0;
 function loslassen() {
   if (!ziehen) return;
   ziehen = false;
-  if (kastanien <= 0) { zielPunkt = null; leerWackeln = 1; klang(200, .15, 'sine', .1, 150); return; }   // leer: der Baum-Knopf leuchtet
-  kastanien--; localStorage.setItem('kekswelt-kastanien', kastanien); vorratZeigen();
   let ziel = zielPunkt; zielPunkt = null;
   const m = muendung();
   // Teller-Spiel: die Kastanie sucht sich den Teller, auf den man ungefähr zeigt, und fliegt ihm hinterher (trifft immer)
@@ -568,7 +561,7 @@ function zaehlerMalen() {
 let zeit = 0, letzte = performance.now();
 function schritt(jetzt) {
   const dt = Math.min(.05, (jetzt - letzte) / 1000); letzte = jetzt; zeit += dt;
-  rueckstoss = Math.max(0, rueckstoss - dt * 5); leerWackeln = Math.max(0, leerWackeln - dt * 2);
+  rueckstoss = Math.max(0, rueckstoss - dt * 5);
   // beim Zielen fährt die Kanone zum Finger und dreht das Rohr dorthin
   if (ziehen && zielPunkt) {
     const soll = Math.max(level === 1 ? 640 : 600, Math.min(1480, zielPunkt.x)), d = soll - kanoneX, sch = FAHRT * dt;
@@ -681,6 +674,26 @@ function schritt(jetzt) {
   requestAnimationFrame(schritt);
 }
 
+// Korb leer: große Sprechblase mit Baum und Kastanie, ein hüpfender Pfeil zeigt zum Baum-Knopf oben rechts
+function leerHinweisMalen() {
+  const hupf = Math.sin(zeit * 5) * 10, bx = 1330, by = 250 + hupf;
+  g.save();
+  g.fillStyle = 'rgba(255,255,255,.95)'; g.strokeStyle = '#ff6fb8'; g.lineWidth = 6;
+  g.beginPath(); g.roundRect(bx - 150, by - 85, 300, 170, 40); g.fill(); g.stroke();
+  // Baum
+  g.fillStyle = '#8a5a3c'; g.fillRect(bx - 82, by - 5, 22, 70);
+  g.fillStyle = '#6cae4a'; g.beginPath(); g.arc(bx - 71, by - 25, 50, 0, Math.PI * 2); g.fill();
+  [[-100, -15], [-50, -5], [-75, -50]].forEach(([dx, dy]) => { g.fillStyle = '#e8892b'; g.beginPath(); g.arc(bx + dx, by + dy, 14, 0, Math.PI * 2); g.fill(); });
+  // Pfeil vom Baum zur Kastanie
+  g.strokeStyle = '#7049b8'; g.lineWidth = 10; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(bx - 5, by); g.lineTo(bx + 45, by); g.stroke();
+  g.beginPath(); g.moveTo(bx + 30, by - 18); g.lineTo(bx + 50, by); g.lineTo(bx + 30, by + 18); g.stroke();
+  kastanieNacktMalen(bx + 100, by + 5, 1.1, 0, 1);
+  // großer Pfeil nach oben rechts zum Knopf
+  g.translate(1500, 120 - hupf * .6); g.rotate(-Math.PI / 4);
+  g.fillStyle = '#ff3d8f'; g.beginPath(); g.moveTo(0, -40); g.lineTo(34, 0); g.lineTo(12, 0); g.lineTo(12, 40); g.lineTo(-12, 40); g.lineTo(-12, 0); g.lineTo(-34, 0); g.closePath(); g.fill();
+  g.restore();
+}
 function zeichnen() {
   g.setTransform(massstab, 0, 0, massstab, 0, 0);
   g.clearRect(0, 0, W, H);
@@ -698,7 +711,7 @@ function zeichnen() {
     if (s.art === 'lolli') lolliMalen(s.x, y + 6, s.gr * 1.2, zeit); else bonbonMalen(s.x, y, s.gr * 1.3, s.farbe, Math.sin(zeit * 2 + s.phase) * .3);
   });
   // Ziellinie von der Kanone zum Finger (Stufe 2 halb, Stufe 3 nur ein kurzes Stück)
-  if (ziehen && zielPunkt) {
+  if (ziehen && zielPunkt && kastanien > 0) {
     const m = muendung(), dx = zielPunkt.x - m.x, dy = zielPunkt.y - m.y, n = Math.max(1, Math.round(Math.hypot(dx, dy) / 40 * STUFE_LINIE[stufe]));
     for (let i = 1; i <= n; i++) {
       const f = i * 40 / Math.max(1, Math.hypot(dx, dy)); if (f > 1) break;
@@ -708,6 +721,7 @@ function zeichnen() {
     if (stufe === 1) { g.strokeStyle = '#ff3d8f'; g.lineWidth = 5; g.beginPath(); g.arc(zielPunkt.x, zielPunkt.y, 26 + Math.sin(zeit * 10) * 3, 0, Math.PI * 2); g.stroke(); }
   }
   kanoneMalen();
+  if (kastanien <= 0) leerHinweisMalen();
   kugeln.forEach((k) => { if (k.x === undefined) return; g.globalAlpha = Math.max(0, Math.min(1, k.leben ?? 1)); kastanieNacktMalen(k.x, k.y, .8 * k.gr, k.dreh, 1); });
   g.globalAlpha = 1;
   rauch.forEach((r) => { g.globalAlpha = Math.max(0, r.leben) * .8; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(r.x, r.y, r.r, 0, Math.PI * 2); g.fill(); });
