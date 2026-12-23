@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Savas' Kastanienkanone · Kikis Kekswelt</title>
+<title>Savas Dosenspiel</title>
 <!--
   Spiel im Keks-Haus bei Savas und Nala (über einen Puzzle-Rahmen oder den Korb mit Kastanien im Zimmer).
   Schießbude: unten fährt eine kleine Kanone mit einem Korb Kastanien hin und her. Munition = die Kastanien, die man in
@@ -81,7 +81,7 @@
 
 <header>
   <img src="../bilder/savas-sitzt.webp" alt="">
-  <h1 id="titel">Savas' Kastanienkanone</h1>
+  <h1 id="titel">Savas Dosenspiel</h1>
   <div class="rechts">
     <div class="sprache" role="group" id="sprachgruppe">
       <button data-sprache="de">DE</button><button data-sprache="en">EN</button><button data-sprache="el">ΕΛ</button>
@@ -114,11 +114,11 @@
 <script>
 // ---------- Sprache (nur Überschrift, Knöpfe und unsichtbare Beschriftungen) ----------
 const TEXTE = {
-  de: { baum: 'Zum Kastanienbaum: Kastanien sammeln', titel: 'Savas\' Kastanienkanone', zurueck: 'Zurück ins Zimmer', sprache: 'Sprache', stufen: 'Ziellinie', stufe: 'Stufe', level: 'Spiel', levels: ['Spiel 1: Dosen', 'Spiel 2: Teller', 'Spiel 3: Schilder am Rad'], nochmal: 'Zum nächsten Spiel', ergebnis: 'Geschafft! Alle Dosen umgeworfen.',
+  de: { baum: 'Zum Kastanienbaum: Kastanien sammeln', titel: 'Savas Dosenspiel', zurueck: 'Zurück ins Zimmer', sprache: 'Sprache', stufen: 'Ziellinie', stufe: 'Stufe', level: 'Spiel', levels: ['Spiel 1: Dosen', 'Spiel 2: Teller', 'Spiel 3: Schilder am Rad'], nochmal: 'Zum nächsten Spiel', ergebnis: 'Geschafft! Alle Dosen umgeworfen.',
         spiel: 'Spielfeld: Zeige dorthin, wohin die Kanone zielen soll, und lass los. Die Kastanie fliegt im Bogen. Wirf alle Dosen von den Brettern.' },
-  en: { baum: 'To the chestnut tree: collect chestnuts', titel: 'Savas\' Chestnut Cannon', zurueck: 'Back to the room', sprache: 'Language', stufen: 'Aiming line', stufe: 'Level', level: 'Game', levels: ['Game 1: cans', 'Game 2: plates', 'Game 3: signs on the wheel'], nochmal: 'To the next game', ergebnis: 'Well done! All cans knocked down.',
+  en: { baum: 'To the chestnut tree: collect chestnuts', titel: 'Savas Can Game', zurueck: 'Back to the room', sprache: 'Language', stufen: 'Aiming line', stufe: 'Level', level: 'Game', levels: ['Game 1: cans', 'Game 2: plates', 'Game 3: signs on the wheel'], nochmal: 'To the next game', ergebnis: 'Well done! All cans knocked down.',
         spiel: 'Game: point where the cannon should aim and let go. The chestnut flies in an arc. Knock all the cans off the boards.' },
-  el: { baum: 'Στην καστανιά: μάζεψε κάστανα', titel: 'Το κανόνι με τα κάστανα του Σάββα', zurueck: 'Πίσω στο δωμάτιο', sprache: 'Γλώσσα', stufen: 'Γραμμή στόχου', stufe: 'Επίπεδο', level: 'Παιχνίδι', levels: ['Παιχνίδι 1: κουτάκια', 'Παιχνίδι 2: πιάτα', 'Παιχνίδι 3: ταμπέλες στη ρόδα'], nochmal: 'Στο επόμενο παιχνίδι', ergebnis: 'Τα κατάφερες! Έριξες όλα τα κουτάκια.',
+  el: { baum: 'Στην καστανιά: μάζεψε κάστανα', titel: 'Τα κουτάκια του Σάββα', zurueck: 'Πίσω στο δωμάτιο', sprache: 'Γλώσσα', stufen: 'Γραμμή στόχου', stufe: 'Επίπεδο', level: 'Παιχνίδι', levels: ['Παιχνίδι 1: κουτάκια', 'Παιχνίδι 2: πιάτα', 'Παιχνίδι 3: ταμπέλες στη ρόδα'], nochmal: 'Στο επόμενο παιχνίδι', ergebnis: 'Τα κατάφερες! Έριξες όλα τα κουτάκια.',
         spiel: 'Παιχνίδι: δείξε πού να στοχεύσει το κανόνι και άφησε. Το κάστανο πετάει σε τόξο. Ρίξε όλα τα κουτάκια από τις σανίδες.' },
 };
 let sprache = localStorage.getItem('kekswelt-sprache') || 'de';
