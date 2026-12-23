@@ -37,10 +37,37 @@
     .aussen { padding: 0 6px 6px; }
     .buehne { width: min(100%, calc((100vh - 52px) * 16 / 9)); width: min(100%, calc((100svh - 52px) * 16 / 9)); }
   }
+  /* ---------- Handy: groß und quer ----------
+     Groß-Knopf oben rechts: Spiel bildschirmfüllend (Kopfzeile weg), nochmal tippen = zurück.
+     Auf Handy/Tablet wird es beim ersten Antippen automatisch groß und quer. */
+  .gross { position: absolute; right: 1.2%; top: 2%; width: clamp(40px, 4.8vw, 64px); aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; z-index: 3;
+           background: rgba(112, 73, 184, .85); cursor: pointer; padding: 0; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
+  .gross svg { width: 58%; height: 58%; pointer-events: none; }
+  .gross .zu { display: none; } html.vollbild .gross .auf { display: none; } html.vollbild .gross .zu { display: block; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    header { display: none; } body { overflow: hidden; } .aussen { padding: 0; }
+    .buehne { width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9)); min-width: 0; max-width: none; border-radius: 0; box-shadow: none; }
+  }
+  .drehtipp { display: none; }
+  @media (orientation: portrait) and (max-width: 600px) {
+    .aussen { padding: 0; }
+    .buehne { width: 100%; min-width: 0; border-radius: 0; box-shadow: none; }
+    .drehtipp { display: block; width: 70px; margin: 10vh auto 14px; animation: drehen 2.4s ease-in-out infinite; }
+  }
+  @keyframes drehen { 0%, 30% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+  html.vollbild, html.vollbild body { background: #2b2340; overflow: hidden; }
+  html.vollbild header, html.vollbild .drehtipp { display: none; }
+  html.vollbild .aussen { padding: 0; height: 100vh; height: 100dvh; display: grid; place-items: center; }
+  html.vollbild .buehne { width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9)); min-width: 0; max-width: none; border-radius: 0; box-shadow: none; }
+  /* groß, aber das Handy steht noch hochkant (Drehen gesperrt): Spielfeld quer über den Bildschirm legen */
+  @media (orientation: portrait) {
+    html.vollbild .buehne { position: fixed; left: 50%; top: 50%; width: min(100vh, calc(100vw * 16 / 9)); width: min(100dvh, calc(100vw * 16 / 9));
+                            transform: translate(-50%, -50%) rotate(90deg); }
+  }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
   /* drei Stufen: wie schnell der Korb fährt (1, 2 oder 3 Zitronen auf dem Knopf) */
   /* Spielwahl oben rechts: 1 Obst, 2 Nüsse, 3 Kastanien */
-  .spielwahl { position: absolute; right: 1.2%; top: 2%; display: flex; gap: .6vw; z-index: 2; }
+  .spielwahl { position: absolute; right: calc(1.2% + clamp(40px, 4.8vw, 64px) + 1vw); top: 2%; display: flex; gap: .6vw; z-index: 2; }
   .spielwahl button { width: clamp(30px, 4.6vw, 62px); aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; background: rgba(255, 255, 255, .75);
                       cursor: pointer; padding: 0; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
   .spielwahl button[aria-pressed="true"] { background: #2bb3b1; transform: scale(1.1); }
@@ -79,7 +106,9 @@
 </header>
 
 <div class="aussen">
+  <svg class="drehtipp" viewBox="0 0 60 60" aria-hidden="true"><rect x="18" y="4" width="24" height="52" rx="5" fill="#7049b8"/><rect x="21" y="9" width="18" height="40" rx="2" fill="#bfe8ff"/><circle cx="30" cy="52" r="2" fill="#fff"/></svg>
   <div class="buehne" id="buehne">
+    <button class="gross" id="gross"><svg class="auf" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="zu" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <canvas id="leinwand" role="img"></canvas>
     <div class="spielwahl" role="group" id="spielwahl">
       <button data-welt="0"><svg viewBox="0 0 40 40"><circle cx="20" cy="22" r="14" fill="#ff9f1c"/><ellipse cx="15" cy="17" rx="4" ry="2.6" fill="#fff" opacity=".6"/><ellipse cx="26" cy="7" rx="7" ry="3.5" fill="#5cb85c" transform="rotate(-25 26 7)"/></svg></button><button data-welt="1"><svg viewBox="0 0 40 40"><circle cx="20" cy="21" r="14" fill="#c9a06a"/><path d="M20 7v28M12 14q5 3 0 7q5 3 0 7M28 14q-5 3 0 7q-5 3 0 7" stroke="#8a6030" stroke-width="2" fill="none"/></svg></button><button data-welt="2"><svg viewBox="0 0 40 40"><path d="M20 6q14 2 14 18q0 10-14 10q-14 0-14-10q0-16 14-18z" fill="#8b4513"/><path d="M8 27q12 6 24 0q0 7-12 7q-12 0-12-7z" fill="#e8d2a6"/><circle cx="15" cy="19" r="4" fill="#fff"/><circle cx="25" cy="19" r="4" fill="#fff"/><circle cx="16" cy="20" r="2" fill="#222"/><circle cx="24" cy="20" r="2" fill="#222"/></svg></button>
@@ -101,11 +130,11 @@
 <script>
 // ---------- Sprache (nur Überschrift, Knöpfe und unsichtbare Beschriftungen) ----------
 const TEXTE = {
-  de: { kanone: 'Zur Kastanienkanone: mit den gesammelten Kastanien schießen', nochmal: 'Zum nächsten Spiel', ergebnis: 'Geschafft! Zwei Körbe voll.', wahl: 'Spiel', welten: ['Spiel 1: Obst', 'Spiel 2: Nüsse', 'Spiel 3: Kastanien'], titel: 'Savas Zitronen', zurueck: 'Zurück ins Zimmer', sprache: 'Sprache', stufen: 'Tempo', stufe: 'Stufe',
+  de: { gross: 'Spiel groß machen', kanone: 'Zur Kastanienkanone: mit den gesammelten Kastanien schießen', nochmal: 'Zum nächsten Spiel', ergebnis: 'Geschafft! Zwei Körbe voll.', wahl: 'Spiel', welten: ['Spiel 1: Obst', 'Spiel 2: Nüsse', 'Spiel 3: Kastanien'], titel: 'Savas Zitronen', zurueck: 'Zurück ins Zimmer', sprache: 'Sprache', stufen: 'Tempo', stufe: 'Stufe',
         spiel: 'Spielfeld: Zeige auf eine Frucht im Baum und lass los, dann fliegt die Erdnuss genau dorthin. Die Frucht fällt herunter und soll im Korb landen.' },
-  en: { kanone: 'To the chestnut cannon: shoot with the chestnuts you collected', nochmal: 'To the next game', ergebnis: 'Well done! Two baskets full.', wahl: 'Game', welten: ['Game 1: fruit', 'Game 2: nuts', 'Game 3: chestnuts'], titel: 'Savas Lemons', zurueck: 'Back to the room', sprache: 'Language', stufen: 'Speed', stufe: 'Level',
+  en: { gross: 'Make the game big', kanone: 'To the chestnut cannon: shoot with the chestnuts you collected', nochmal: 'To the next game', ergebnis: 'Well done! Two baskets full.', wahl: 'Game', welten: ['Game 1: fruit', 'Game 2: nuts', 'Game 3: chestnuts'], titel: 'Savas Lemons', zurueck: 'Back to the room', sprache: 'Language', stufen: 'Speed', stufe: 'Level',
         spiel: 'Game: point at a fruit in the tree and let go, the peanut flies right there. The fruit falls down and should land in the basket.' },
-  el: { kanone: 'Στο κανόνι με τα κάστανα: ρίξε με τα κάστανα που μάζεψες', nochmal: 'Στο επόμενο παιχνίδι', ergebnis: 'Τα κατάφερες! Δύο γεμάτα καλάθια.', wahl: 'Παιχνίδι', welten: ['Παιχνίδι 1: φρούτα', 'Παιχνίδι 2: ξηροί καρποί', 'Παιχνίδι 3: κάστανα'], titel: 'Τα λεμόνια του Σάββα', zurueck: 'Πίσω στο δωμάτιο', sprache: 'Γλώσσα', stufen: 'Ταχύτητα', stufe: 'Επίπεδο',
+  el: { gross: 'Μεγάλο παιχνίδι', kanone: 'Στο κανόνι με τα κάστανα: ρίξε με τα κάστανα που μάζεψες', nochmal: 'Στο επόμενο παιχνίδι', ergebnis: 'Τα κατάφερες! Δύο γεμάτα καλάθια.', wahl: 'Παιχνίδι', welten: ['Παιχνίδι 1: φρούτα', 'Παιχνίδι 2: ξηροί καρποί', 'Παιχνίδι 3: κάστανα'], titel: 'Τα λεμόνια του Σάββα', zurueck: 'Πίσω στο δωμάτιο', sprache: 'Γλώσσα', stufen: 'Ταχύτητα', stufe: 'Επίπεδο',
         spiel: 'Παιχνίδι: δείξε ένα φρούτο στο δέντρο και άφησε, το φιστίκι πετάει ακριβώς εκεί. Το φρούτο πέφτει και πρέπει να μπει στο καλάθι.' },
 };
 let sprache = localStorage.getItem('kekswelt-sprache') || 'de';
@@ -118,6 +147,7 @@ function texteSetzen() {
   document.getElementById('sprachgruppe').setAttribute('aria-label', t.sprache);
   document.getElementById('leinwand').setAttribute('aria-label', t.spiel);
   document.getElementById('stufen').setAttribute('aria-label', t.stufen);
+  document.getElementById('gross').setAttribute('aria-label', t.gross);
   document.getElementById('spielwahl').setAttribute('aria-label', t.wahl);
   document.querySelectorAll('[data-welt]').forEach((b) => b.setAttribute('aria-label', t.welten[+b.dataset.welt]));
   document.getElementById('nochmal').setAttribute('aria-label', t.nochmal);
@@ -165,11 +195,39 @@ const leinwand = document.getElementById('leinwand');
 const g = leinwand.getContext('2d');
 let massstab = 1;
 function groesse() {
-  const r = buehne.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
-  leinwand.width = Math.round(r.width * dpr); leinwand.height = Math.round(r.height * dpr);
+  // offsetWidth/Height: echte Größe, auch wenn das Spielfeld auf dem Handy gedreht ist
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  leinwand.width = Math.round(buehne.offsetWidth * dpr); leinwand.height = Math.round(buehne.offsetHeight * dpr);
   massstab = leinwand.width / W;
 }
 addEventListener('resize', groesse); groesse();
+
+// ---------- Handy: groß und quer ----------
+const gedreht = () => document.documentElement.classList.contains('vollbild') && innerHeight > innerWidth;
+const grossKnopf = document.getElementById('gross');
+function grossSetzen(an) { document.documentElement.classList.toggle('vollbild', an); [50, 400, 900].forEach((t) => setTimeout(groesse, t)); }
+grossKnopf.addEventListener('pointerdown', (e) => e.stopPropagation());
+function grossMachen(an) {
+  grossSetzen(an);
+  const el = document.documentElement;
+  try {
+    if (an && el.requestFullscreen) {
+      el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      }).catch(() => {});
+    } else if (an && el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    else if (!an && document.fullscreenElement) {
+      if (screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch (err) { /* egal */ }
+      document.exitFullscreen().catch(() => {});
+    }
+  } catch (err) { /* dann eben nur ohne Kopfzeile */ }
+}
+grossKnopf.addEventListener('click', (e) => { e.stopPropagation(); grossMachen(!document.documentElement.classList.contains('vollbild')); });
+const istHandy = window.matchMedia('(pointer: coarse)').matches;
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) grossSetzen(false); });
+if (window.ResizeObserver) new ResizeObserver(groesse).observe(buehne);
+addEventListener('orientationchange', () => { [100, 400, 900].forEach((t) => setTimeout(groesse, t)); });
+if (window.visualViewport) visualViewport.addEventListener('resize', groesse);
 const zufall = (a, b) => a + Math.random() * (b - a);
 
 // Erdnuss-Schleuder unten links
@@ -275,9 +333,13 @@ const neuPlanen = (art) => { faellig[art] = zeit + zufall(...ABSTAND[art]); };
 // ---------- Zielen und Werfen ----------
 function stelle(e) {
   const r = leinwand.getBoundingClientRect();
+  // Spielfeld um 90° gedreht (Handy hochkant, groß): Finger-Stelle zurückdrehen
+  if (gedreht()) return { x: (e.clientY - r.top) / r.height * W, y: (r.right - e.clientX) / r.width * H };
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
 }
 leinwand.addEventListener('pointerdown', (e) => {
+  // Handy: beim ersten Antippen groß und quer machen (dieses Antippen zielt noch nicht)
+  if (istHandy && !document.documentElement.classList.contains('vollbild')) { grossMachen(true); return; }
   if (vorbei) return;
   tonAn(); ziehen = true;
   try { leinwand.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
