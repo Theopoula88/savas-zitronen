@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savas' Kastanienkanone · Kikis Kekswelt</title>
+<!--
+  Spiel im Keks-Haus bei Savas und Nala (über einen Puzzle-Rahmen oder den Korb mit Kastanien im Zimmer).
+  Schießbude: unten fährt eine kleine Kanone mit einem Korb Kastanien hin und her. Munition = die Kastanien, die man in
+  Savas' Baum-Spiel (Spiel 3) gesammelt hat (localStorage 'kekswelt-kastanien'). Leer: der Baum-Knopf oben rechts leuchtet.
+  Zielen: auf eine Stelle zeigen, die Kanone fährt dorthin und dreht das Rohr; beim Loslassen fliegt die Kastanie
+  genau an diese Stelle (alles ist erreichbar, kein Frust).
+  Ziel: eine lange Reihe Jahrmarkt-Tische mit 75 bunten Dosen. Getroffene Dosen fliegen nach hinten weg,
+  Dosen darüber purzeln mit und können andere umwerfen. Alle Dosen unten = Abschlusskarte mit Savas, Zahl der Dosen
+  und 3 Bonbons, Knopf zum Neustarten.
+  Über der Schießbude schweben immer viele Bonbons (abgeschossene kommen schnell wieder), ab und zu ein Lolli.
+  Level 2 (Knöpfe oben rechts: Dose / Teller): Savas sitzt links auf einer Kiste an einer Tellermaschine, die bunte Teller
+  in die Luft wirft. 15 Teller abschießen = geschafft. Treffer sind großzügig (auch knapp daneben zählt).
+  Drei Stufen unten links: wie lang die Ziellinie ist (1 ganz mit Zielring, 3 nur ein kurzes Stück). Start immer Stufe 1.
+  Keine Schrift im Spiel (nur Zahlen an den Zählern), man kann nicht verlieren.
+-->
+<style>
+  :root { --lila: #7049b8; --mint: #2bb3b1; --text: #2b2340; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); min-height: 100vh;
+         background: linear-gradient(180deg, #f5eefc 0%, #e3f6f4 100%); }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+  header img { width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--mint); object-fit: cover; object-position: 50% 8%; background: #fff; }
+  h1 { margin: 0; font-size: 1.4rem; color: var(--lila); }
+  .rechts { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .sprache { display: flex; gap: 4px; }
+  .sprache button { border: 1px solid #ddd0ea; background: #fff; border-radius: 999px; padding: 5px 10px; font: inherit; font-weight: 700; cursor: pointer; }
+  .sprache button[aria-pressed="true"] { background: var(--lila); color: #fff; border-color: var(--lila); }
+  .knopf { font-weight: 700; font-size: .9rem; text-decoration: none; border-radius: 999px; padding: 7px 14px; background: var(--mint); color: #fff; }
+  .aussen { padding: 0 14px 18px; }
+  .buehne { position: relative; width: min(100%, calc((100vh - 120px) * 16 / 9)); width: min(100%, calc((100svh - 120px) * 16 / 9)); min-width: 300px; max-width: 1250px;
+            margin: 0 auto; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 4px #fff, 0 8px 26px rgba(112, 73, 184, .25);
+            touch-action: none; user-select: none; }
+  @media (max-height: 500px) {
+    header { padding: 4px 8px; gap: 6px; } header img { width: 30px; height: 30px; } h1 { font-size: 1rem; }
+    .aussen { padding: 0 6px 6px; }
+    .buehne { width: min(100%, calc((100vh - 52px) * 16 / 9)); width: min(100%, calc((100svh - 52px) * 16 / 9)); }
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  /* drei Stufen: wie lang die Ziellinie ist (Stufe 3 = nur ein kurzes Stück, schwieriger) */
+  .spielwahl { --k: clamp(30px, 4.6vw, 62px); position: absolute; left: calc(1.2% + 3 * var(--k) + 1.2vw + 4%); bottom: 2%; display: flex; gap: .9vw; z-index: 2; }
+  .spielwahl button span { position: absolute; right: -8%; top: -8%; width: 40%; aspect-ratio: 1; border-radius: 50%; background: #7049b8; color: #fff; border: 3px solid #fff;
+                           display: grid; place-items: center; font: 800 clamp(10px, 1.4vw, 18px)/1 "Segoe UI", system-ui, sans-serif; pointer-events: none; }
+  .spielwahl button { position: relative; width: var(--k); aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; background: rgba(255, 255, 255, .75);
+                      cursor: pointer; padding: 0; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
+  .spielwahl button[aria-pressed="true"] { background: #2bb3b1; transform: scale(1.1); }
+  .spielwahl svg { width: 74%; height: 74%; pointer-events: none; }
+  /* Knopf zum Kastanienbaum oben rechts: dort sammelt man die Kastanien (Zahl = so viele hat man) */
+  .zumBaum { position: absolute; right: 1.2%; top: 2%; width: clamp(40px, 5.6vw, 76px); aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; z-index: 2;
+             display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #ffe0a0, #e8892b); box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
+  .zumBaum svg { width: 74%; height: 74%; }
+  .zumBaum span { position: absolute; right: -12%; bottom: -12%; min-width: 46%; padding: 0 4px; aspect-ratio: 1; border-radius: 999px; background: #8b4513; color: #fff; border: 2px solid #fff;
+                  display: grid; place-items: center; font: 800 clamp(10px, 1.3vw, 17px)/1 "Segoe UI", system-ui, sans-serif; }
+  .zumBaum.leer { animation: puls .8s ease-in-out infinite; box-shadow: 0 0 0 6px rgba(255, 111, 184, .6); }
+  .stufen { position: absolute; left: 1.2%; bottom: 2%; display: flex; gap: .6vw; z-index: 2; }
+  .stufen button { width: clamp(30px, 4.6vw, 62px); aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; background: rgba(255, 255, 255, .75);
+                   cursor: pointer; padding: 0; display: grid; place-items: center; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
+  .stufen button[aria-pressed="true"] { background: #ff6fb8; transform: scale(1.1); }
+  .stufen svg { width: 80%; height: 80%; pointer-events: none; }
+  /* Abschlusskarte nach 2 vollen Körben: Savas, gesammelte Früchte, Knopf zum Neustarten (keine Schrift) */
+  .ende { position: absolute; inset: 0; z-index: 4; background: rgba(43, 35, 64, .45); display: none; place-items: center; }
+  .ende.zeigen { display: grid; }
+  .ende-karte { background: #fff8fc; border: 5px solid #ff9fd0; border-radius: 28px; padding: 2.2% 4%; display: grid; justify-items: center; gap: 1.2vw;
+                box-shadow: 0 12px 30px rgba(0, 0, 0, .3); animation: aufpoppen .5s cubic-bezier(.3, 1.6, .5, 1); }
+  .ende-zeile { display: flex; align-items: center; gap: 1.2vw; font: 800 clamp(26px, 4vw, 54px)/1 "Segoe UI", system-ui, sans-serif; color: #7049b8; }
+  .ende-zeile svg { width: clamp(34px, 4.5vw, 60px); height: clamp(34px, 4.5vw, 60px); }
+  .ende-karte img { height: clamp(90px, 14vw, 190px); }
+  .nochmal { width: clamp(64px, 8vw, 104px); aspect-ratio: 1; border-radius: 50%; border: 4px solid #fff; cursor: pointer; padding: 0; display: grid; place-items: center;
+             background: radial-gradient(circle at 35% 30%, #ff9fd0, #e0438f); box-shadow: 0 6px 16px rgba(160, 30, 90, .4); animation: puls 1.2s ease-in-out infinite; }
+  .nochmal svg { width: 46%; height: 46%; pointer-events: none; }
+  @keyframes aufpoppen { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes puls { 50% { transform: scale(1.08); } }
+</style>
+</head>
+<body>
+
+<header>
+  <img src="../bilder/savas-sitzt.webp" alt="">
+  <h1 id="titel">Savas' Kastanienkanone</h1>
+  <div class="rechts">
+    <div class="sprache" role="group" id="sprachgruppe">
+      <button data-sprache="de">DE</button><button data-sprache="en">EN</button><button data-sprache="el">ΕΛ</button>
+    </div>
+    <a class="knopf" id="zurueck" href="#" hidden style="display:none">Zurück ins Zimmer</a>
+  </div>
+</header>
+
+<div class="aussen">
+  <div class="buehne" id="buehne">
+    <canvas id="leinwand" role="img"></canvas>
+    <a class="zumBaum" id="zumBaum" href="../?spiel=3"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="17" y="22" width="6" height="15" fill="#8a5a3c"/><circle cx="20" cy="15" r="12" fill="#6cae4a"/><circle cx="12" cy="20" r="7" fill="#f4a640"/><circle cx="28" cy="20" r="7" fill="#e8892b"/><circle cx="20" cy="14" r="4" fill="#8b4513"/></svg><span id="vorratZahl">0</span></a>
+    <div class="spielwahl" role="group" id="spielwahl">
+      <button data-level="0"><svg viewBox="0 0 40 40"><rect x="10" y="5" width="20" height="30" rx="4" fill="#ff6fb8"/><rect x="10" y="15" width="20" height="10" fill="#fff"/><rect x="9" y="4" width="22" height="4" rx="2" fill="#c9d3de"/><rect x="9" y="32" width="22" height="4" rx="2" fill="#c9d3de"/></svg><span>1</span></button><button data-level="1"><svg viewBox="0 0 40 40"><ellipse cx="20" cy="21" rx="16" ry="8" fill="#ff8a5c"/><ellipse cx="20" cy="19" rx="11" ry="4.5" fill="#ffd23f"/><ellipse cx="20" cy="19" rx="4" ry="1.8" fill="#ff8a5c"/></svg><span>2</span></button><button data-level="2"><svg viewBox="0 0 40 40"><rect x="18" y="20" width="4" height="18" fill="#8a5a3c"/><circle cx="20" cy="15" r="13" fill="#fff"/><circle cx="20" cy="15" r="9.5" fill="#ff3d7f"/><circle cx="20" cy="15" r="6" fill="#fff"/><circle cx="20" cy="15" r="2.8" fill="#ff3d7f"/></svg><span>3</span></button>
+    </div>
+    <div class="stufen" role="group" id="stufen">
+      <button data-stufe="1"><svg viewBox="0 0 24 24"><circle cx="4" cy="16" r="2" fill="#7049b8"/><circle cx="9" cy="11" r="2" fill="#7049b8"/><circle cx="14" cy="8" r="2" fill="#7049b8"/><circle cx="19" cy="7" r="2" fill="#7049b8"/></svg></button><button data-stufe="2"><svg viewBox="0 0 24 24"><circle cx="5" cy="16" r="2" fill="#7049b8"/><circle cx="10" cy="11" r="2" fill="#7049b8"/></svg></button><button data-stufe="3"><svg viewBox="0 0 24 24"><circle cx="6" cy="15" r="2.4" fill="#7049b8"/></svg></button>
+    </div>
+    <div class="ende" id="ende">
+      <div class="ende-karte" role="dialog">
+        <img src="../bilder/savas-sitzt.webp" alt="">
+        <div class="ende-zeile" id="endeDosen"><svg viewBox="0 0 40 40" aria-hidden="true" id="endeTeller" hidden><ellipse cx="20" cy="21" rx="16" ry="8" fill="#ff8a5c"/><ellipse cx="20" cy="19" rx="11" ry="4.5" fill="#ffd23f"/></svg><svg viewBox="0 0 40 40" aria-hidden="true" id="endeDose"><rect x="10" y="5" width="20" height="30" rx="4" fill="#ff6fb8"/><rect x="10" y="15" width="20" height="10" fill="#fff"/><rect x="9" y="4" width="22" height="4" rx="2" fill="#c9d3de"/><rect x="9" y="32" width="22" height="4" rx="2" fill="#c9d3de"/></svg><span>0</span></div>
+        <div class="ende-zeile"><svg viewBox="-30 -20 60 40" aria-hidden="true"><path d="M-14 0 L-26 -10 L-26 10 Z M14 0 L26 -10 L26 10 Z" fill="#ff6fb8"/><circle r="15" fill="#ff6fb8"/></svg><span>+3</span></div>
+        <button class="nochmal" id="nochmal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- Sprache (nur Überschrift, Knöpfe und unsichtbare Beschriftungen) ----------
+const TEXTE = {
+  de: { baum: 'Zum Kastanienbaum: Kastanien sammeln', titel: 'Savas\' Kastanienkanone', zurueck: 'Zurück ins Zimmer', sprache: 'Sprache', stufen: 'Ziellinie', stufe: 'Stufe', level: 'Spiel', levels: ['Spiel 1: Dosen', 'Spiel 2: Teller', 'Spiel 3: Schilder am Rad'], nochmal: 'Zum nächsten Spiel', ergebnis: 'Geschafft! Alle Dosen umgeworfen.',
+        spiel: 'Spielfeld: Zeige dorthin, wohin die Kanone zielen soll, und lass los. Die Kastanie fliegt im Bogen. Wirf alle Dosen von den Brettern.' },
+  en: { baum: 'To the chestnut tree: collect chestnuts', titel: 'Savas\' Chestnut Cannon', zurueck: 'Back to the room', sprache: 'Language', stufen: 'Aiming line', stufe: 'Level', level: 'Game', levels: ['Game 1: cans', 'Game 2: plates', 'Game 3: signs on the wheel'], nochmal: 'To the next game', ergebnis: 'Well done! All cans knocked down.',
+        spiel: 'Game: point where the cannon should aim and let go. The chestnut flies in an arc. Knock all the cans off the boards.' },
+  el: { baum: 'Στην καστανιά: μάζεψε κάστανα', titel: 'Το κανόνι με τα κάστανα του Σάββα', zurueck: 'Πίσω στο δωμάτιο', sprache: 'Γλώσσα', stufen: 'Γραμμή στόχου', stufe: 'Επίπεδο', level: 'Παιχνίδι', levels: ['Παιχνίδι 1: κουτάκια', 'Παιχνίδι 2: πιάτα', 'Παιχνίδι 3: ταμπέλες στη ρόδα'], nochmal: 'Στο επόμενο παιχνίδι', ergebnis: 'Τα κατάφερες! Έριξες όλα τα κουτάκια.',
+        spiel: 'Παιχνίδι: δείξε πού να στοχεύσει το κανόνι και άφησε. Το κάστανο πετάει σε τόξο. Ρίξε όλα τα κουτάκια από τις σανίδες.' },
+};
+let sprache = localStorage.getItem('kekswelt-sprache') || 'de';
+function texteSetzen() {
+  const t = TEXTE[sprache];
+  document.documentElement.lang = sprache;
+  document.title = t.titel;
+  document.getElementById('titel').textContent = t.titel;
+  document.getElementById('zurueck').textContent = t.zurueck;
+  document.getElementById('sprachgruppe').setAttribute('aria-label', t.sprache);
+  document.getElementById('leinwand').setAttribute('aria-label', t.spiel);
+  document.getElementById('stufen').setAttribute('aria-label', t.stufen);
+  document.getElementById('nochmal').setAttribute('aria-label', t.nochmal);
+  document.getElementById('spielwahl').setAttribute('aria-label', t.level);
+  document.getElementById('zumBaum').setAttribute('aria-label', t.baum);
+  document.querySelectorAll('[data-level]').forEach((b) => b.setAttribute('aria-label', t.levels[+b.dataset.level]));
+  document.querySelector('.ende-karte').setAttribute('aria-label', t.ergebnis);
+  document.querySelectorAll('[data-stufe]').forEach((b) => b.setAttribute('aria-label', t.stufe + ' ' + b.dataset.stufe));
+  document.querySelectorAll('[data-sprache]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sprache === sprache));
+}
+document.getElementById('sprachgruppe').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sprache]'); if (!b) return;
+  sprache = b.dataset.sprache; localStorage.setItem('kekswelt-sprache', sprache); texteSetzen();
+});
+texteSetzen();
+
+// ---------- Töne (selbst erzeugt, keine Dateien) ----------
+let ton = null;
+function tonAn() { if (!ton) { try { ton = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ton = null; } } if (ton && ton.state === 'suspended') ton.resume(); }
+function klang(freq, dauer, art = 'sine', laut = .18, ende = null, start = 0) {
+  if (!ton) return;
+  const t = ton.currentTime + start, o = ton.createOscillator(), v = ton.createGain();
+  o.type = art; o.frequency.setValueAtTime(freq, t);
+  if (ende) o.frequency.exponentialRampToValueAtTime(ende, t + dauer);
+  v.gain.setValueAtTime(laut, t); v.gain.exponentialRampToValueAtTime(.001, t + dauer);
+  o.connect(v).connect(ton.destination); o.start(t); o.stop(t + dauer + .02);
+}
+function rascheln() {
+  if (!ton) return;
+  const n = ton.sampleRate * .18, puffer = ton.createBuffer(1, n, ton.sampleRate), d = puffer.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+  const q = ton.createBufferSource(), f = ton.createBiquadFilter(), v = ton.createGain();
+  q.buffer = puffer; f.type = 'highpass'; f.frequency.value = 2500; v.gain.value = .35;
+  q.connect(f).connect(v).connect(ton.destination); q.start();
+}
+const flitsch = () => klang(300, .14, 'triangle', .12, 110);
+const tock = () => { klang(420, .07, 'square', .07, 200); rascheln(); };
+const plumps = () => klang(160, .2, 'sine', .2, 70);
+const imKorb = () => { klang(660, .12, 'triangle', .14); klang(990, .18, 'triangle', .1, null, .08); };
+const bling = () => { klang(1568, .12, 'sine', .08); klang(2093, .15, 'sine', .06, null, .05); };
+const boing = () => { klang(170, .3, 'sine', .22, 560); klang(520, .12, 'triangle', .08, 260, .12); rascheln(); };
+const fanfare = () => [523, 659, 784, 1047, 1319].forEach((f, i) => klang(f, .35, 'triangle', .13, null, i * .1));
+
+const puff = () => { klang(90, .35, 'sine', .3, 40); rascheln(); };
+const klonk = () => { klang(820 + Math.random() * 300, .12, 'square', .06, 400); klang(1500, .08, 'triangle', .05); };
+const klirr = () => { for (let k = 0; k < 5; k++) klang(1800 + Math.random() * 1600, .08, 'triangle', .05, 900, k * .03); rascheln(); };
+const scheppern = () => { for (let k = 0; k < 4; k++) klang(600 + Math.random() * 900, .1, 'square', .04, 300, k * .06); };
+
+// ---------- Spielfeld ----------
+const W = 1600, H = 900, BODEN = 830;
+const buehne = document.getElementById('buehne');
+const leinwand = document.getElementById('leinwand');
+const g = leinwand.getContext('2d');
+let massstab = 1;
+function groesse() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  leinwand.width = Math.round(buehne.offsetWidth * dpr); leinwand.height = Math.round(buehne.offsetHeight * dpr);
+  massstab = leinwand.width / W;
+}
+addEventListener('resize', groesse); groesse();
+const zufall = (a, b) => a + Math.random() * (b - a);
+
+// Kanone unten in der Mitte: fährt hin und her (beim Zielen fährt sie zum Finger), das Rohr zeigt nach oben zum Ziel
+const KANONE_Y = 790, ROHR = 115, KAST_R = 22, FAHRT = 1300;
+let kanoneX = 900, ziehen = false, zielPunkt = null, winkel = -Math.PI / 2, rueckstoss = 0, raeder = 0;
+function winkelZu(p) { return Math.max(-Math.PI + .2, Math.min(-.2, Math.atan2(p.y - KANONE_Y, p.x - kanoneX))); }
+const muendung = () => ({ x: kanoneX + Math.cos(winkel) * ROHR, y: KANONE_Y + Math.sin(winkel) * ROHR });
+const kugeln = [];   // fliegende Kastanien
+const rauch = [];
+
+let stufe = 1;   // jedes Spiel beginnt auf Stufe 1 (wird nicht gespeichert)
+const STUFE_LINIE = [0, 1, .5, .18];   // wie viel von der Ziellinie man sieht
+function stufeSetzen(n) {
+  stufe = n;
+  document.querySelectorAll('[data-stufe]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.stufe === n));
+}
+document.getElementById('stufen').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-stufe]'); if (b) { tonAn(); stufeSetzen(+b.dataset.stufe); bling(); }
+});
+document.getElementById('stufen').addEventListener('pointerdown', (e) => e.stopPropagation());
+
+// ---------- Schießbude: zwei lange Reihen Tische voller Dosen ----------
+const DOSE_B = 50, DOSE_H = 64;
+const DOSEN_FARBEN = ['#ff6fb8', '#2bb3b1', '#ffd23f', '#9a6bf0', '#ff8a5c', '#7ad97a'];
+const tische = [], dosen = [];
+let umgeworfen = 0, feiern = 0, vorbei = false;
+const VORNE_Y = 600, HINTEN_Y = 340;
+function aufbauen() {
+  tische.length = 0; dosen.length = 0;
+  // eine lange Reihe: 5 Tische mit hohen Pyramiden aus je 15 Dosen (zusammen 75 Dosen)
+  const reihen = [{ y: VORNE_Y, n: 5, xs: [170, 485, 800, 1115, 1430], hinten: false }];
+  reihen.forEach((r) => r.xs.forEach((x0) => {
+    const x = x0 + zufall(-6, 6), b = tische.length;
+    tische.push({ x, y: r.y, breite: r.n * (DOSE_B + 4) + 34, hinten: r.hinten, farbe: r.hinten ? '#2bb3b1' : '#ff6fb8' });
+    for (let reihe = 0; reihe < r.n; reihe++) {
+      const anzahl = r.n - reihe;
+      for (let i = 0; i < anzahl; i++) {
+        dosen.push({ x: x - (anzahl - 1) * (DOSE_B + 4) / 2 + i * (DOSE_B + 4), y: r.y - DOSE_H / 2 - reihe * DOSE_H, brett: b, reihe, boden: r.y + 160,
+                     farbe: DOSEN_FARBEN[Math.floor(Math.random() * DOSEN_FARBEN.length)], steht: true, vx: 0, vy: 0, dreh: 0, vr: 0, gr: 1, leben: 1.4, weg: false, neu: zufall(0, .5) });
+      }
+    }
+  }));
+}
+function umwerfen(d, vx, vy, nachHinten = false) {
+  if (!d.steht) return;
+  d.steht = false; d.vx = vx; d.vy = vy; d.vr = zufall(-9, 9); d.weg = nachHinten; umgeworfen++;
+  klonk();
+}
+function stuetzePruefen() {
+  // Dosen ohne Halt darunter purzeln mit herunter
+  let geaendert = true;
+  while (geaendert) {
+    geaendert = false;
+    for (const d of dosen) {
+      if (!d.steht || d.reihe === 0) continue;
+      // jede Dose liegt in der Pyramide auf zwei Dosen; fehlt eine davon, kracht sie herunter
+      const halt = dosen.filter((u) => u.steht && u.brett === d.brett && u.reihe === d.reihe - 1 && Math.abs(u.x - d.x) < DOSE_B * .9).length >= 2;
+      if (!halt) { umwerfen(d, zufall(-160, 160), -zufall(60, 220)); geaendert = true; }
+    }
+  }
+}
+
+// ---------- Level 2: Savas sitzt links an der Tellermaschine und schießt Teller in die Luft ----------
+let level = 0;
+const TELLER_ZIEL = 15;
+const teller = [], scherben = [];
+let tellerTreffer = 0, naechsterTeller = 1, maschineArm = 0;
+const savasBild = new Image(); savasBild.src = '../bilder/savas-sitzt.webp';
+const MASCHINE = { x: 330, y: 700 };
+function tellerWerfen() {
+  maschineArm = 1; klang(220, .15, 'sine', .12, 520);
+  teller.push({ x: MASCHINE.x + 30, y: MASCHINE.y - 50, vx: zufall(110, 190), vy: -zufall(560, 640), dreh: 0, vr: zufall(4, 8),
+                farbe: ['#ff8a5c', '#ff6fb8', '#2bb3b1', '#9a6bf0'][Math.floor(Math.random() * 4)] });
+}
+function tellerGetroffen(t) {
+  teller.splice(teller.indexOf(t), 1); tellerTreffer++; klirr();
+  konfettiRegen(t.x, t.y, 24, .9);
+  for (let k = 0; k < 7; k++) { const w = k / 7 * Math.PI * 2; scherben.push({ x: t.x, y: t.y, vx: Math.cos(w) * zufall(150, 320) + t.vx * .3, vy: Math.sin(w) * zufall(150, 320) - 200, dreh: w, vr: zufall(-12, 12), farbe: t.farbe, leben: 1.3 }); }
+  if (tellerTreffer >= TELLER_ZIEL && !feiern && !vorbei) { feiern = 2; fanfare(); for (let k = 0; k < 6; k++) setTimeout(() => konfettiRegen(zufall(200, 1400), -20, 90, 1.2), k * 200); }
+}
+
+// ---------- Spiel 3: drei Räder drehen sich hinter einer Theke; an jeder Speiche kommt ein Schild hoch ----------
+const RAEDER = [{ x: 330, dir: 1 }, { x: 800, dir: -1 }, { x: 1270, dir: 1 }], RAD_Y = 640, RAD_R = 250, THEKE_Y = 600, SPEICHEN = 6;
+const SCHILD_ZIEL = 20, SCHILD_FORMEN = ['ziel', 'stern', 'herz', 'blume'];
+const SCHILD_FARBEN = ['#ff3d7f', '#2bb3b1', '#9a6bf0', '#ff8a5c', '#ffd23f'];
+const radWinkel = [0, .5, 1], schilder = [], fliegendeSchilder = [];
+let schildTreffer = 0;
+function neuesSchild() { return { da: true, form: SCHILD_FORMEN[Math.floor(Math.random() * 4)], farbe: SCHILD_FARBEN[Math.floor(Math.random() * 5)] }; }
+function raederAufbauen() { schilder.length = 0; RAEDER.forEach(() => schilder.push(Array.from({ length: SPEICHEN }, neuesSchild))); }
+function speichenPos(r, k) { const w = radWinkel[r] + k * Math.PI * 2 / SPEICHEN; return { x: RAEDER[r].x + Math.cos(w) * RAD_R, y: RAD_Y + Math.sin(w) * RAD_R, w }; }
+function schildSichtbar(p) { return p.y < THEKE_Y - 40; }
+function schildSuchen(x, y, radius) {
+  for (let r = 0; r < RAEDER.length; r++) for (let k = 0; k < SPEICHEN; k++) {
+    const p = speichenPos(r, k), sch = schilder[r][k];
+    if (sch.da && schildSichtbar(p) && Math.hypot(p.x - x, p.y - y) < radius) return { r, k, p, sch };
+  }
+  return null;
+}
+function schildGetroffen(t) {
+  t.sch.da = false; schildTreffer++; klonk(); bling();
+  konfettiRegen(t.p.x, t.p.y, 30, 1);
+  fliegendeSchilder.push({ x: t.p.x, y: t.p.y, vx: zufall(-200, 200), vy: -zufall(400, 600), dreh: 0, vr: zufall(-10, 10), form: t.sch.form, farbe: t.sch.farbe, leben: 1.6 });
+  if (schildTreffer >= SCHILD_ZIEL && !feiern && !vorbei) { feiern = 2; fanfare(); for (let k = 0; k < 6; k++) setTimeout(() => konfettiRegen(zufall(200, 1400), -20, 90, 1.2), k * 200); }
+}
+
+// ---------- Konfetti ----------
+const konfetti = [];
+const KONFETTI_FARBEN = ['#ff6fb8', '#ffd23f', '#2bb3b1', '#9a6bf0', '#ff8a5c', '#7ad97a', '#ffffff', '#2f8ee0'];
+function konfettiRegen(x, y, anzahl, kraft = 1) {
+  for (let i = 0; i < anzahl && konfetti.length < 900; i++) {
+    const w = Math.random() * Math.PI * 2, v = (60 + Math.random() * 260) * kraft;
+    konfetti.push({ x, y, vx: Math.cos(w) * v, vy: Math.sin(w) * v - 120 * kraft, rot: Math.random() * 6, vr: (Math.random() - .5) * 12,
+                    farbe: KONFETTI_FARBEN[i % KONFETTI_FARBEN.length], b: 7 + Math.random() * 7, h: 4 + Math.random() * 4, leben: 3 + Math.random() * 2 });
+  }
+}
+
+// ---------- Bonbons und Lollis (Währung der Kekswelt) ----------
+let bonbons = +(localStorage.getItem('kekswelt-bonbons') || 0);
+let lollis = +(localStorage.getItem('kekswelt-lollis') || 0);
+const ZAEHLER = { bonbon: { x: 70, y: 52 }, lolli: { x: 300, y: 52 } };
+const suesses = [], schwebend = [];
+let zaehlerHuepf = { bonbon: 0, lolli: 0 };
+const BONBON_FARBEN = ['#ff6fb8', '#ffd23f', '#2bb3b1', '#9a6bf0', '#ff8a5c', '#7ad97a'];
+function suessesRaus(x, y, art) {
+  suesses.push({ x, y, vx: (Math.random() - .5) * 240, vy: -220 - Math.random() * 160, art, t: 0, farbe: BONBON_FARBEN[Math.floor(Math.random() * BONBON_FARBEN.length)], dreh: Math.random() * 6 });
+}
+const faellig = { bonbon: 0, lolli: zufall(100, 140) };
+function schwebendNeu(art) {
+  schwebend.push({ art, x: zufall(400, 1500), y: zufall(160, 250), vx: zufall(-60, 60), phase: Math.random() * 6, gr: 0,
+                   farbe: BONBON_FARBEN[Math.floor(Math.random() * BONBON_FARBEN.length)] });
+}
+const ABSTAND = { bonbon: [12, 18], lolli: [120, 180] };
+const neuPlanen = (art) => { faellig[art] = zeit + zufall(...ABSTAND[art]); };
+
+// ---------- Zielen und Schießen ----------
+function stelle(e) {
+  const r = leinwand.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+}
+leinwand.addEventListener('pointerdown', (e) => {
+  if (vorbei) return;
+  tonAn(); ziehen = true;
+  try { leinwand.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
+  zielPunkt = stelle(e);
+});
+leinwand.addEventListener('pointermove', (e) => { if (ziehen) zielPunkt = stelle(e); });
+// Munition: nur die Kastanien, die man in Savas' Baum-Spiel gesammelt hat
+let kastanien = +(localStorage.getItem('kekswelt-kastanien') || 0), leerWackeln = 0;
+function vorratZeigen() {
+  document.getElementById('vorratZahl').textContent = kastanien;
+  document.getElementById('zumBaum').classList.toggle('leer', kastanien <= 0);
+}
+vorratZeigen();
+function loslassen() {
+  if (!ziehen) return;
+  ziehen = false;
+  if (kastanien <= 0) { zielPunkt = null; leerWackeln = 1; klang(200, .15, 'sine', .1, 150); return; }   // leer: der Baum-Knopf leuchtet
+  kastanien--; localStorage.setItem('kekswelt-kastanien', kastanien); vorratZeigen();
+  let ziel = zielPunkt; zielPunkt = null;
+  const m = muendung();
+  // Teller-Spiel: die Kastanie sucht sich den Teller, auf den man ungefähr zeigt, und fliegt ihm hinterher (trifft immer)
+  let zielTeller = null;
+  if (level === 1) {
+    let abst = 450;
+    for (const t of teller) { const a = Math.hypot(t.x - ziel.x, t.y - ziel.y); if (a < abst) { abst = a; zielTeller = t; } }
+    if (zielTeller) ziel = { x: zielTeller.x, y: zielTeller.y };
+  }
+  const dist = Math.hypot(ziel.x - m.x, ziel.y - m.y);
+  kugeln.push({ sx: m.x, sy: m.y, zx: ziel.x, zy: ziel.y, zielTeller, t: 0, dauer: Math.max(.15, dist / (level ? 3000 : 2200)), dreh: 0 });
+  puff(); rueckstoss = 1;
+  for (let k = 0; k < 10; k++) rauch.push({ x: m.x, y: m.y, vx: Math.cos(winkel) * zufall(40, 160) + zufall(-40, 40), vy: Math.sin(winkel) * zufall(40, 160) + zufall(-60, 20), r: zufall(14, 26), leben: 1 });
+}
+leinwand.addEventListener('pointerup', loslassen);
+leinwand.addEventListener('pointercancel', loslassen);
+
+function spielGeschafft() {
+  vorbei = true; fanfare();
+  document.querySelector('#endeDosen span').textContent = [umgeworfen, tellerTreffer, schildTreffer][level];
+  document.getElementById('endeTeller').hidden = level === 0; document.getElementById('endeDose').hidden = level !== 0;
+  for (let k = 0; k < 3; k++) setTimeout(() => suessesRaus(800, 450, 'bonbon'), k * 250);
+  document.getElementById('ende').classList.add('zeigen');
+}
+function neuesSpiel(l = level) {
+  level = l;
+  document.querySelectorAll('[data-level]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.level === l));
+  document.getElementById('ende').classList.remove('zeigen');
+  vorbei = false; feiern = 0; umgeworfen = 0; tellerTreffer = 0; schildTreffer = 0; fliegendeSchilder.length = 0; raederAufbauen(); naechsterTeller = 1; kugeln.length = 0; teller.length = 0; scherben.length = 0;
+  if (l === 0) aufbauen(); else { dosen.length = 0; tische.length = 0; }
+}
+document.getElementById('nochmal').addEventListener('click', () => { tonAn(); bling(); neuesSpiel((level + 1) % 3); });
+document.getElementById('spielwahl').addEventListener('click', (e) => { const b = e.target.closest('[data-level]'); if (b) { tonAn(); bling(); neuesSpiel(+b.dataset.level); } });
+document.getElementById('spielwahl').addEventListener('pointerdown', (e) => e.stopPropagation());
+document.getElementById('ende').addEventListener('pointerdown', (e) => e.stopPropagation());
+
+// ---------- Malen ----------
+function stern(x, y, r, farbe) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const w = i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; g.lineTo(x + Math.cos(w) * rr, y + Math.sin(w) * rr); }
+  g.closePath(); g.fillStyle = farbe; g.fill();
+}
+function bonbonMalen(x, y, gr, farbe, dreh = 0) {
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  g.fillStyle = farbe;
+  g.beginPath(); g.moveTo(-14, 0); g.lineTo(-26, -10); g.lineTo(-26, 10); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(14, 0); g.lineTo(26, -10); g.lineTo(26, 10); g.closePath(); g.fill();
+  g.beginPath(); g.arc(0, 0, 15, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3;
+  g.beginPath(); g.arc(0, 0, 9, -Math.PI * .9, -Math.PI * .1); g.stroke();
+  g.restore();
+}
+function lolliMalen(x, y, gr, dreh = 0) {
+  g.save(); g.translate(x, y); g.rotate(dreh * .3); g.scale(gr, gr);
+  g.fillStyle = '#fff'; g.fillRect(-2.5, 8, 5, 30);
+  const farben = ['#ff6fb8', '#ffffff', '#2bb3b1', '#ffffff'];
+  for (let k = 0; k < 8; k++) { g.beginPath(); g.moveTo(0, -6); g.arc(0, -6, 18, k * Math.PI / 4 + dreh, (k + 1) * Math.PI / 4 + dreh); g.closePath(); g.fillStyle = farben[k % 4]; g.fill(); }
+  g.strokeStyle = '#ff6fb8'; g.lineWidth = 2; g.beginPath(); g.arc(0, -6, 18, 0, Math.PI * 2); g.stroke();
+  g.restore();
+}
+function glanz(x, y, rx, ry) { g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(x, y, rx, ry, -.6, 0, Math.PI * 2); g.fill(); }
+function kastanieNacktMalen(x, y, gr = 1, dreh = 0, staunen = 0) {
+  // glänzende braune Kastanie mit hellem Boden und lustigen Kulleraugen
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  const v = g.createRadialGradient(-8, -10, 3, 0, 0, 32); v.addColorStop(0, '#c0692e'); v.addColorStop(1, '#6b2f0f');
+  g.fillStyle = v; g.beginPath(); g.moveTo(0, -28); g.bezierCurveTo(26, -26, 30, 10, 26, 16); g.lineTo(-26, 16); g.bezierCurveTo(-30, 10, -26, -26, 0, -28); g.fill();
+  g.fillStyle = '#e8d2a6'; g.beginPath(); g.moveTo(-26, 14); g.quadraticCurveTo(0, 34, 26, 14); g.quadraticCurveTo(0, 22, -26, 14); g.fill();
+  g.beginPath(); g.ellipse(0, 18, 26, 9, 0, 0, Math.PI * 2); g.fill();
+  glanz(-10, -14, 7, 4);
+  const a = 6 + staunen * 2;
+  for (const sx of [-9, 9]) { g.fillStyle = '#fff'; g.beginPath(); g.arc(sx, -4, a, 0, Math.PI * 2); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(sx + Math.sin(zeit * 6) * 1.5, -3, a * .45, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = '#3a1a08'; g.lineWidth = 2.5; g.beginPath();
+  if (staunen > .3) g.arc(0, 8, 4, 0, Math.PI * 2); else g.arc(0, 5, 6, .2, Math.PI - .2);
+  g.stroke();
+  g.restore();
+}
+function doseMalen(d) {
+  g.save(); g.translate(d.x, d.y); g.rotate(d.dreh); g.scale(d.gr || 1, d.gr || 1);
+  if (!d.steht) g.globalAlpha = Math.max(0, Math.min(1, d.leben));
+  const b = DOSE_B, h = DOSE_H;
+  const v = g.createLinearGradient(-b / 2, 0, b / 2, 0); v.addColorStop(0, d.farbe); v.addColorStop(.35, '#ffffff'); v.addColorStop(.5, d.farbe); v.addColorStop(1, d.farbe);
+  g.fillStyle = v; g.beginPath(); g.roundRect(-b / 2, -h / 2, b, h, 8); g.fill();
+  // weißes Band mit Herz (keine Schrift)
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(-b / 2, -10, b, 20);
+  g.fillStyle = d.farbe; g.beginPath(); g.moveTo(0, 7); g.bezierCurveTo(-11, -2, -6, -9, 0, -3); g.bezierCurveTo(6, -9, 11, -2, 0, 7); g.fill();
+  // silberne Ränder
+  g.fillStyle = '#c9d3de'; g.beginPath(); g.roundRect(-b / 2 - 2, -h / 2 - 2, b + 4, 7, 3); g.fill(); g.beginPath(); g.roundRect(-b / 2 - 2, h / 2 - 5, b + 4, 7, 3); g.fill();
+  g.restore(); g.globalAlpha = 1;
+}
+function tellerMalen(t, gr = 1) {
+  g.save(); g.translate(t.x, t.y); g.scale(gr, gr);
+  const sq = .45 + Math.abs(Math.sin(t.dreh)) * .25;   // dreht sich beim Fliegen
+  g.fillStyle = t.farbe; g.beginPath(); g.ellipse(0, 4, 40, 40 * sq, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.ellipse(0, 0, 30, 30 * sq, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = t.farbe; g.beginPath(); g.ellipse(0, 0, 12, 12 * sq, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(-14, -4, 8, 3 * sq + 1, -.3, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+function schildMalen(x, y, form, farbe, gr = 1, dreh = 0) {
+  g.save(); g.translate(x, y); g.rotate(dreh); g.scale(gr, gr);
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, 0, 52, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = farbe; g.lineWidth = 6; g.stroke();
+  if (form === 'ziel') { [[40, farbe], [28, '#fff'], [16, farbe]].forEach(([r, f]) => { g.fillStyle = f; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); }); }
+  else if (form === 'stern') stern(0, 0, 38, farbe);
+  else if (form === 'herz') { g.fillStyle = farbe; g.beginPath(); g.moveTo(0, 30); g.bezierCurveTo(-46, 0, -24, -36, 0, -12); g.bezierCurveTo(24, -36, 46, 0, 0, 30); g.fill(); }
+  else { for (let k = 0; k < 6; k++) { const w = k * Math.PI / 3; g.fillStyle = farbe; g.beginPath(); g.ellipse(Math.cos(w) * 20, Math.sin(w) * 20, 15, 10, w, 0, Math.PI * 2); g.fill(); } g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(0, 0, 12, 0, Math.PI * 2); g.fill(); }
+  g.restore();
+}
+function raederMalen() {
+  RAEDER.forEach((rd, r) => {
+    // Rad mit Speichen (die untere Hälfte steckt hinter der Theke)
+    g.strokeStyle = '#8a5a3c'; g.lineWidth = 14; g.beginPath(); g.arc(rd.x, RAD_Y, RAD_R - 70, 0, Math.PI * 2); g.stroke();
+    for (let k = 0; k < SPEICHEN; k++) {
+      const p = speichenPos(r, k);
+      g.strokeStyle = '#b0743a'; g.lineWidth = 12; g.beginPath(); g.moveTo(rd.x, RAD_Y); g.lineTo(p.x, p.y); g.stroke();
+      if (schilder[r][k].da) schildMalen(p.x, p.y, schilder[r][k].form, schilder[r][k].farbe);
+    }
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(rd.x, RAD_Y, 26, 0, Math.PI * 2); g.fill();
+  });
+  // Theke vorne: rot-weiß gestreift wie an der Schießbude
+  g.fillStyle = '#c98a3d'; g.fillRect(0, THEKE_Y - 14, W, 20);
+  for (let k = 0; k < 16; k++) { g.fillStyle = k % 2 ? '#ffffff' : '#ff6fb8'; g.fillRect(k * 100, THEKE_Y + 6, 100, H - THEKE_Y); }   // Theke reicht bis ganz unten, die Räder verschwinden dahinter
+  g.fillStyle = '#e0a458'; g.fillRect(0, THEKE_Y - 14, W, 6);
+  fliegendeSchilder.forEach((f) => { g.globalAlpha = Math.max(0, Math.min(1, f.leben)); schildMalen(f.x, f.y, f.form, f.farbe, 1, f.dreh); });
+  g.globalAlpha = 1;
+}
+function maschineMalen() {
+  // Savas sitzt auf einer Holzkiste neben der Tellermaschine
+  const kx = 150, ky = BODEN;
+  g.fillStyle = '#b0743a'; g.beginPath(); g.roundRect(kx - 110, ky - 120, 220, 120, 10); g.fill();
+  g.strokeStyle = '#8a5a3c'; g.lineWidth = 5; g.strokeRect(kx - 100, ky - 110, 200, 100); g.beginPath(); g.moveTo(kx - 100, ky - 110); g.lineTo(kx + 100, ky - 10); g.stroke();
+  if (savasBild.complete && savasBild.naturalWidth) {
+    const h = 330, b = h * savasBild.naturalWidth / savasBild.naturalHeight;
+    g.drawImage(savasBild, kx - b / 2, ky - 108 - h, b, h);
+  }
+  // Maschine: bunter Kasten mit Teller-Stapel und Wurfarm
+  const m = MASCHINE;
+  g.fillStyle = '#7049b8'; g.beginPath(); g.roundRect(m.x - 50, m.y, 110, BODEN - m.y, 12); g.fill();
+  g.fillStyle = '#ffd23f'; for (let k = 0; k < 3; k++) g.fillRect(m.x - 50, m.y + 22 + k * 36, 110, 10);
+  for (let k = 0; k < 4; k++) tellerMalen({ x: m.x + 5, y: m.y - 6 - k * 9, dreh: 0, farbe: '#ff8a5c' }, .7);
+  g.save(); g.translate(m.x - 20, m.y + 4); g.rotate(-.3 - maschineArm * 1.1);
+  g.fillStyle = '#ff6fb8'; g.beginPath(); g.roundRect(0, -8, 90, 16, 8); g.fill();
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(0, 0, 12, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+function tischMalen(t) {
+  const l = t.x - t.breite / 2, b = t.breite;
+  // Beine
+  g.fillStyle = '#8a5a3c'; g.fillRect(l + 16, t.y, 14, 150); g.fillRect(l + b - 30, t.y, 14, 150);
+  // Tischplatte mit gestreifter Decke (wie auf dem Jahrmarkt)
+  g.fillStyle = '#c98a3d'; g.beginPath(); g.roundRect(l - 6, t.y, b + 12, 14, 5); g.fill();
+  for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#ffffff' : t.farbe; g.beginPath(); g.moveTo(l - 6 + k * (b + 12) / 8, t.y + 14); g.lineTo(l - 6 + (k + 1) * (b + 12) / 8, t.y + 14); g.lineTo(l - 6 + (k + 1) * (b + 12) / 8, t.y + 48); g.quadraticCurveTo(l - 6 + (k + .5) * (b + 12) / 8, t.y + 58, l - 6 + k * (b + 12) / 8, t.y + 48); g.fill(); }
+}
+function hintergrundMalen() {
+  const v = g.createLinearGradient(0, 0, 0, BODEN); v.addColorStop(0, '#9fd8ff'); v.addColorStop(1, '#e8f7ff');
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,230,120,.9)'; g.beginPath(); g.arc(1460, 150, 60, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 4; i++) {
+    const x = ((i * 470 + zeit * 14) % (W + 300)) - 150, y = 110 + (i * 37) % 90;
+    g.fillStyle = 'rgba(255,255,255,.9)';
+    [[0, 0, 36], [34, -12, 32], [68, 0, 34]].forEach(([a, b, r]) => { g.beginPath(); g.arc(x + a, y + b, r, 0, Math.PI * 2); g.fill(); });
+  }
+  g.fillStyle = '#5fc3e4'; g.fillRect(0, 560, W, 40);
+  g.fillStyle = '#a7dfa4'; g.beginPath(); g.moveTo(0, 600); g.quadraticCurveTo(400, 560, 800, 600); g.quadraticCurveTo(1200, 640, 1600, 590); g.lineTo(1600, H); g.lineTo(0, H); g.fill();
+  // herbstliche Kastanienbäume ganz hinten
+  [[120, 470], [1560, 460]].forEach(([x, y]) => {
+    g.fillStyle = '#8a5a3c'; g.fillRect(x - 14, y, 28, 140);
+    [['#e8892b', 0, 0, 90], ['#f4a640', -60, 30, 60], ['#6cae4a', 60, 30, 60]].forEach(([f, a, b, r]) => { g.fillStyle = f; g.beginPath(); g.arc(x + a, y + b - 20, r, 0, Math.PI * 2); g.fill(); });
+  });
+  g.fillStyle = '#8fd28d'; g.fillRect(0, BODEN, W, H - BODEN);
+  // bunte Wimpelkette über der Schießbude
+  g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 105); for (let x = 0; x <= W; x += 40) g.lineTo(x, 105 + Math.sin(x / W * Math.PI) * 30); g.stroke();
+  for (let x = 20, k = 0; x < W; x += 60, k++) { const y = 105 + Math.sin(x / W * Math.PI) * 30; g.fillStyle = KONFETTI_FARBEN[k % 6]; g.beginPath(); g.moveTo(x - 16, y); g.lineTo(x + 16, y); g.lineTo(x, y + 30); g.closePath(); g.fill(); }
+}
+function kanoneMalen() {
+  const r = rueckstoss * 14, x = kanoneX, y = KANONE_Y;
+  // Kastanienkorb hinten auf dem Wagen: so viele Kastanien gucken heraus, wie man noch hat
+  const kx = x - 120 + Math.sin(zeit * 40) * leerWackeln * 6, ky = y + 70;
+  for (let i = 0; i < Math.min(5, kastanien); i++) kastanieNacktMalen(kx - 36 + (i % 3) * 36, ky - 70 - Math.floor(i / 3) * 18 + Math.sin(zeit * 2 + i) * 2, .6, (i % 3 - 1) * .3, 0);
+  g.fillStyle = '#c98a3d'; g.beginPath(); g.moveTo(kx - 58, ky - 68); g.lineTo(kx + 58, ky - 68); g.lineTo(kx + 44, ky); g.lineTo(kx - 44, ky); g.closePath(); g.fill();
+  g.strokeStyle = '#a8692a'; g.lineWidth = 4; for (let k = -56; k <= -12; k += 16) { g.beginPath(); g.moveTo(kx - 54, ky + k); g.lineTo(kx + 54, ky + k); g.stroke(); }
+  g.fillStyle = '#e0a458'; g.beginPath(); g.roundRect(kx - 64, ky - 74, 128, 12, 6); g.fill();
+  // Rohr
+  g.save(); g.translate(x - Math.cos(winkel) * r, y - Math.sin(winkel) * r); g.rotate(winkel);
+  const v = g.createLinearGradient(0, -30, 0, 30); v.addColorStop(0, '#b48cff'); v.addColorStop(.45, '#7049b8'); v.addColorStop(1, '#4b2c86');
+  g.fillStyle = v; g.beginPath(); g.roundRect(-30, -28, ROHR + 30, 56, 22); g.fill();
+  g.fillStyle = '#ffd23f'; g.fillRect(ROHR - 22, -32, 14, 64); g.fillRect(10, -30, 12, 60);
+  g.fillStyle = '#2b2340'; g.beginPath(); g.ellipse(ROHR, 0, 8, 22, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ff6fb8'; g.beginPath(); g.arc(-30, 0, 16, 0, Math.PI * 2); g.fill();
+  g.restore();
+  // Wagen mit zwei Rädern, die sich beim Fahren drehen
+  g.fillStyle = '#8a5a3c'; g.beginPath(); g.roundRect(x - 80, y + 10, 160, 36, 10); g.fill();
+  for (const rx of [x - 55, x + 55]) {
+    g.save(); g.translate(rx, y + 52); g.rotate(raeder);
+    g.fillStyle = '#c98a3d'; g.beginPath(); g.arc(0, 0, 34, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#7a4a1f'; g.lineWidth = 6; g.stroke();
+    g.lineWidth = 4; for (let k = 0; k < 4; k++) { const w = k * Math.PI / 4; g.beginPath(); g.moveTo(-Math.cos(w) * 30, -Math.sin(w) * 30); g.lineTo(Math.cos(w) * 30, Math.sin(w) * 30); g.stroke(); }
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(0, 0, 8, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+}
+function zaehlerMalen() {
+  g.fillStyle = 'rgba(255,255,255,.82)';
+  g.beginPath(); g.roundRect(24, 18, 420, 68, 34); g.fill();
+  g.font = '800 42px "Segoe UI", system-ui, sans-serif'; g.textBaseline = 'middle';
+  bonbonMalen(ZAEHLER.bonbon.x, ZAEHLER.bonbon.y, 1.1 + zaehlerHuepf.bonbon * .4, '#ff6fb8');
+  g.fillStyle = '#7049b8'; g.fillText(bonbons, ZAEHLER.bonbon.x + 42, ZAEHLER.bonbon.y + 2);
+  lolliMalen(ZAEHLER.lolli.x, ZAEHLER.lolli.y + 4, .95 + zaehlerHuepf.lolli * .4);
+  g.fillStyle = '#7049b8'; g.fillText(lollis, ZAEHLER.lolli.x + 34, ZAEHLER.lolli.y + 2);
+  // umgeworfene Dosen bzw. getroffene Teller oben in der Mitte
+  g.fillStyle = 'rgba(255,255,255,.82)'; g.beginPath(); g.roundRect(680, 18, 246, 68, 34); g.fill();
+  if (level === 2) schildMalen(730, 52, 'ziel', '#ff3d7f', .6);
+  else if (level === 1) tellerMalen({ x: 730, y: 52, dreh: 0, farbe: '#ff8a5c' }, .8);
+  else doseMalen({ x: 730, y: 52, dreh: 0, steht: true, farbe: '#ff6fb8', gr: .75, leben: 1 });
+  g.fillStyle = '#7049b8'; g.fillText([umgeworfen + ' / ' + dosen.length, tellerTreffer + ' / ' + TELLER_ZIEL, schildTreffer + ' / ' + SCHILD_ZIEL][level], 778, 54);
+}
+
+// ---------- Ablauf ----------
+let zeit = 0, letzte = performance.now();
+function schritt(jetzt) {
+  const dt = Math.min(.05, (jetzt - letzte) / 1000); letzte = jetzt; zeit += dt;
+  rueckstoss = Math.max(0, rueckstoss - dt * 5); leerWackeln = Math.max(0, leerWackeln - dt * 2);
+  // beim Zielen fährt die Kanone zum Finger und dreht das Rohr dorthin
+  if (ziehen && zielPunkt) {
+    const soll = Math.max(level === 1 ? 640 : 600, Math.min(1480, zielPunkt.x)), d = soll - kanoneX, sch = FAHRT * dt;
+    const alt = kanoneX; kanoneX = Math.abs(d) <= sch ? soll : kanoneX + Math.sign(d) * sch; raeder += (kanoneX - alt) / 34;
+    winkel = winkelZu(zielPunkt);
+  }
+
+  // Bonbons und Lollis schweben nach Zeitplan über den Brettern
+  // Spiel 3: Räder drehen sich, abgeschossene Schilder kommen unten hinter der Theke wieder
+  if (level === 2) {
+    RAEDER.forEach((rd, r) => {
+      radWinkel[r] += rd.dir * (.45 + (stufe - 1) * .12) * dt;
+      for (let k = 0; k < SPEICHEN; k++) if (!schilder[r][k].da && speichenPos(r, k).y > THEKE_Y + 60) schilder[r][k] = neuesSchild();
+    });
+  }
+  for (let i = fliegendeSchilder.length - 1; i >= 0; i--) {
+    const f = fliegendeSchilder[i]; f.vy += 1400 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.dreh += f.vr * dt; f.leben -= dt;
+    if (f.leben <= 0) fliegendeSchilder.splice(i, 1);
+  }
+  // Level 2: Teller fliegen
+  if (level === 1 && !vorbei) {
+    naechsterTeller -= dt;
+    if (naechsterTeller <= 0 && !feiern) { tellerWerfen(); naechsterTeller = zufall(1.4, 2.2); if (Math.random() < .25) setTimeout(tellerWerfen, 250); }
+  }
+  maschineArm = Math.max(0, maschineArm - dt * 4);
+  for (let i = teller.length - 1; i >= 0; i--) {
+    const t = teller[i]; t.vy += 250 * dt;   // Teller schweben ganz langsam t.x += t.vx * dt; t.y += t.vy * dt; t.dreh += t.vr * dt;
+    if (t.y > H + 60 || t.x > W + 80) teller.splice(i, 1);
+  }
+  for (let i = scherben.length - 1; i >= 0; i--) {
+    const sc = scherben[i]; sc.vy += 1300 * dt; sc.x += sc.vx * dt; sc.y += sc.vy * dt; sc.dreh += sc.vr * dt; sc.leben -= dt;
+    if (sc.leben <= 0) scherben.splice(i, 1);
+  }
+  // ganz viele Bonbons schweben über der Schießbude (abgeschossene kommen schnell wieder), ab und zu ein Lolli
+  if (!vorbei && zeit >= faellig.bonbon && schwebend.filter((s) => s.art === 'bonbon').length < 7) { schwebendNeu('bonbon'); faellig.bonbon = zeit + .8; }
+  if (!vorbei && zeit >= faellig.lolli && !schwebend.some((s) => s.art === 'lolli')) { schwebendNeu('lolli'); neuPlanen('lolli'); }
+  schwebend.forEach((s) => { s.gr = Math.min(1, s.gr + dt * 2); s.x += s.vx * dt; if (s.x < 380 || s.x > 1520) s.vx *= -1; });
+
+  // Kastanien fliegen zur angepeilten Stelle (werden dabei kleiner, weil sie nach hinten fliegen)
+  for (let i = kugeln.length - 1; i >= 0; i--) {
+    const k = kugeln[i];
+    k.t += dt / k.dauer; k.dreh += dt * 12;
+    if (k.zielTeller && teller.includes(k.zielTeller)) { k.zx = k.zielTeller.x; k.zy = k.zielTeller.y; }
+    const e = Math.min(1, k.t);
+    k.x = k.sx + (k.zx - k.sx) * e; k.y = k.sy + (k.zy - k.sy) * e - Math.sin(e * Math.PI) * (level ? 10 : 40); k.gr = 1 - e * .35;
+    // Teller unterwegs treffen (großzügig, damit es Spaß macht)
+    if (level === 2 && !k.fertig) { const t = schildSuchen(k.x, k.y, 60); if (t) { schildGetroffen(t); k.t = 1; } }
+    if (level === 1 && !k.fertig) { const t = teller.find((t) => Math.hypot(t.x - k.x, t.y - k.y) < 110); if (t) { tellerGetroffen(t); k.t = 1; } }
+    if (k.t >= 1 && !k.fertig) {
+      k.fertig = true;
+      // getroffen wird die Dose an dieser Stelle (die nächste, wenn man knapp daneben ist)
+      if (level === 1) { const t = teller.find((t) => Math.hypot(t.x - k.x, t.y - k.y) < 140); if (t) tellerGetroffen(t); }
+      if (level === 2) { const t = schildSuchen(k.x, k.y, 85); if (t) schildGetroffen(t); }
+      let bonbonGetroffen = false;
+      for (let s = schwebend.length - 1; s >= 0; s--) {
+        const sw = schwebend[s], sy = sw.y + Math.sin(zeit * 2 + sw.phase) * 12;
+        if (Math.hypot(k.x - sw.x, k.y - sy) < 60) { schwebend.splice(s, 1); bling(); konfettiRegen(sw.x, sy, 30); suessesRaus(sw.x, sy, sw.art); bonbonGetroffen = true; }
+      }
+      let beste = null, abst = 1e9;
+      for (const d of dosen) { if (!d.steht || d.neu > 0) continue; const a = Math.hypot((d.x - k.x) / (DOSE_B / 2 + 14), (d.y - k.y) / (DOSE_H / 2 + 14)); if (a < 1 && a < abst) { abst = a; beste = d; } }
+      if (beste && !bonbonGetroffen) { umwerfen(beste, zufall(-140, 140) + (k.zx - k.sx) * .3, -zufall(280, 420), true); konfettiRegen(beste.x, beste.y, 8, .5); }
+      k.vy = -150; k.vx = zufall(-80, 80);
+    }
+    if (k.t >= 1) { k.vy += 1400 * dt; k.x = (k.x2 = (k.x2 ?? k.x) + k.vx * dt); k.y = (k.y2 = (k.y2 ?? k.y) + k.vy * dt); k.leben = (k.leben ?? .7) - dt; if (k.leben <= 0) kugeln.splice(i, 1); }
+  }
+  stuetzePruefen();
+
+  // fallende Dosen: direkt getroffene fliegen nach hinten weg, die anderen purzeln vom Tisch und reißen andere mit
+  for (const d of dosen) {
+    if (d.neu > 0) { d.neu -= dt; continue; }
+    if (d.steht || d.leben <= 0) continue;
+    d.vy += 1600 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.dreh += d.vr * dt;
+    if (d.weg) { d.gr = Math.max(.3, d.gr - dt * .9); d.leben -= dt * 1.2; continue; }
+    for (const e of dosen) {
+      if (e === d || !e.steht || e.neu > 0) continue;
+      if (Math.abs(e.x - d.x) < DOSE_B * .85 && Math.abs(e.y - d.y) < DOSE_H * .85 && Math.hypot(d.vx, d.vy) > 220) umwerfen(e, d.vx * .6 + zufall(-60, 60), -zufall(150, 300));
+    }
+    if (d.y > d.boden) { d.y = d.boden; d.vy *= -.3; d.vx *= .7; d.vr *= .7; }
+    d.leben -= dt * .5;
+  }
+  // alle Dosen unten: geschafft, dann Abschlusskarte (und danach ein neuer, voller Stand)
+  if (!feiern && !vorbei && dosen.length && dosen.every((d) => !d.steht)) {
+    feiern = 2; fanfare(); scheppern();
+    for (let k = 0; k < 6; k++) setTimeout(() => konfettiRegen(zufall(200, 1400), -20, 90, 1.2), k * 200);
+  }
+  if (feiern) { feiern = Math.max(0, feiern - dt); if (!feiern) spielGeschafft(); }
+
+  for (let i = rauch.length - 1; i >= 0; i--) { const r = rauch[i]; r.x += r.vx * dt; r.y += r.vy * dt; r.r += dt * 30; r.leben -= dt * 1.4; if (r.leben <= 0) rauch.splice(i, 1); }
+  for (let i = konfetti.length - 1; i >= 0; i--) {
+    const k = konfetti[i];
+    k.vx *= .985; k.vy = Math.min(k.vy + 380 * dt, 160); k.x += (k.vx + Math.sin(zeit * 4 + i) * 30) * dt; k.y += k.vy * dt; k.rot += k.vr * dt; k.leben -= dt;
+    if (k.leben <= 0 || k.y > H + 20) konfetti.splice(i, 1);
+  }
+  for (let i = suesses.length - 1; i >= 0; i--) {
+    const k = suesses[i]; k.t += dt; k.dreh += dt * 5;
+    if (k.t < .45) { k.vy += 700 * dt; k.x += k.vx * dt; k.y += k.vy * dt; }
+    else {
+      const z = ZAEHLER[k.art], f = Math.min(1, dt * 7);
+      k.x += (z.x - k.x) * f; k.y += (z.y - k.y) * f;
+      if (Math.hypot(z.x - k.x, z.y - k.y) < 14) {
+        suesses.splice(i, 1); bling();
+        if (k.art === 'lolli') { lollis++; localStorage.setItem('kekswelt-lollis', lollis); zaehlerHuepf.lolli = 1; }
+        else { bonbons++; localStorage.setItem('kekswelt-bonbons', bonbons); zaehlerHuepf.bonbon = 1; }
+      }
+    }
+  }
+  zaehlerHuepf.bonbon = Math.max(0, zaehlerHuepf.bonbon - dt * 4); zaehlerHuepf.lolli = Math.max(0, zaehlerHuepf.lolli - dt * 4);
+
+  zeichnen();
+  requestAnimationFrame(schritt);
+}
+
+function zeichnen() {
+  g.setTransform(massstab, 0, 0, massstab, 0, 0);
+  g.clearRect(0, 0, W, H);
+  hintergrundMalen();
+  const dzeichnen = (d) => { if (d.neu > 0) { g.save(); g.translate(d.x, d.y); g.scale(1 - d.neu * 2, 1 - d.neu * 2); g.translate(-d.x, -d.y); doseMalen(d); g.restore(); } else doseMalen(d); };
+  tische.filter((t) => t.hinten).forEach(tischMalen);
+  dosen.filter((d) => tische[d.brett].hinten).forEach(dzeichnen);
+  tische.filter((t) => !t.hinten).forEach(tischMalen);
+  dosen.filter((d) => !tische[d.brett].hinten).forEach(dzeichnen);
+  if (level === 2) raederMalen();
+  if (level === 1) { maschineMalen(); teller.forEach((t) => tellerMalen(t)); scherben.forEach((sc) => { g.save(); g.translate(sc.x, sc.y); g.rotate(sc.dreh); g.globalAlpha = Math.max(0, Math.min(1, sc.leben)); g.fillStyle = sc.farbe; g.beginPath(); g.moveTo(0, 0); g.lineTo(18, -6); g.lineTo(12, 10); g.closePath(); g.fill(); g.restore(); }); g.globalAlpha = 1; }
+  schwebend.forEach((s) => {
+    const y = s.y + Math.sin(zeit * 2 + s.phase) * 12;
+    g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2; g.beginPath(); g.arc(s.x, y, 40 * s.gr, 0, Math.PI * 2); g.stroke();
+    if (s.art === 'lolli') lolliMalen(s.x, y + 6, s.gr * 1.2, zeit); else bonbonMalen(s.x, y, s.gr * 1.3, s.farbe, Math.sin(zeit * 2 + s.phase) * .3);
+  });
+  // Ziellinie von der Kanone zum Finger (Stufe 2 halb, Stufe 3 nur ein kurzes Stück)
+  if (ziehen && zielPunkt) {
+    const m = muendung(), dx = zielPunkt.x - m.x, dy = zielPunkt.y - m.y, n = Math.max(1, Math.round(Math.hypot(dx, dy) / 40 * STUFE_LINIE[stufe]));
+    for (let i = 1; i <= n; i++) {
+      const f = i * 40 / Math.max(1, Math.hypot(dx, dy)); if (f > 1) break;
+      g.beginPath(); g.arc(m.x + dx * f, m.y + dy * f, 9, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
+      g.beginPath(); g.arc(m.x + dx * f, m.y + dy * f, 5, 0, Math.PI * 2); g.fillStyle = '#8b4513'; g.fill();
+    }
+    if (stufe === 1) { g.strokeStyle = '#ff3d8f'; g.lineWidth = 5; g.beginPath(); g.arc(zielPunkt.x, zielPunkt.y, 26 + Math.sin(zeit * 10) * 3, 0, Math.PI * 2); g.stroke(); }
+  }
+  kanoneMalen();
+  kugeln.forEach((k) => { if (k.x === undefined) return; g.globalAlpha = Math.max(0, Math.min(1, k.leben ?? 1)); kastanieNacktMalen(k.x, k.y, .8 * k.gr, k.dreh, 1); });
+  g.globalAlpha = 1;
+  rauch.forEach((r) => { g.globalAlpha = Math.max(0, r.leben) * .8; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(r.x, r.y, r.r, 0, Math.PI * 2); g.fill(); });
+  g.globalAlpha = 1;
+  suesses.forEach((k) => { if (k.art === 'lolli') lolliMalen(k.x, k.y, 1, k.dreh); else bonbonMalen(k.x, k.y, 1, k.farbe, k.dreh); });
+  konfetti.forEach((k) => {
+    g.save(); g.translate(k.x, k.y); g.rotate(k.rot); g.globalAlpha = Math.min(1, k.leben); g.fillStyle = k.farbe;
+    g.fillRect(-k.b / 2, -k.h / 2, k.b, k.h * Math.abs(Math.cos(k.rot * 1.7)) + 1); g.restore();
+  });
+  g.globalAlpha = 1;
+  zaehlerMalen();
+}
+
+stufeSetzen(stufe);
+neuesSpiel(0);
+dosen.forEach((d) => { d.neu = 0; });
+requestAnimationFrame(schritt);
+</script>
+</body>
+</html>
